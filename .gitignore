@@ -1,0 +1,30 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Data, caches and experiment outputs
+/data/
+/cache/
+/runs/
+
+# LaTeX build files
+report/*.aux
+report/*.log
+report/*.bbl
+report/*.blg
+report/*.out
+
+# Course material and local files not part of the code base
+/presentation/
+cs533Fall26ProjectTimelineV1.pdf
+NOTES.md
+GITHUB_PLAN.md
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
