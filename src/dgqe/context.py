@@ -1,0 +1,92 @@
+"""SearchContext: the resources every system needs, plus per-query caches.
+
+First-stage rankings (each BM25 field, the lexical fusion, dense) and
+cross-encoder scores are computed once per query and shared by all systems,
+so comparisons are fair and experiments stay cheap.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from dgqe.data.loaders import Dataset
+from dgqe.retrieval.base import Ranking
+from dgqe.retrieval.bm25 import BM25Index
+from dgqe.retrieval.fusion import rrf
+
+
+@dataclass
+class SearchContext:
+    dataset: Dataset
+    fields: list[BM25Index]                  # lexical views (surface, prefix5, lemma...)
+    fuse_ids: list[int] | None = None        # fields fused into the lexical ranking (default: all)
+    dense: object | None = None              # DenseRetriever
+    cross_encoder: object | None = None      # CrossEncoderScorer
+    generator: object | None = None          # Generator (HyDE / query2doc)
+    depth: int = 1000
+    rrf_k: int = 60
+    _cache: dict = field(default_factory=dict, repr=False)
+
+    # ----------------------------------------------------------- utilities
+    def doc_text(self, doc_id: str) -> str:
+        return self.dataset.doc_texts[self.dataset.doc_index(doc_id)]
+
+    def field(self, name: str) -> BM25Index:
+        for f in self.fields:
+            if f.analyzer.normalizer.name == name or f.name == name:
+                return f
+        raise KeyError(f"no lexical field named {name!r}; have {[f.name for f in self.fields]}")
+
+    @property
+    def fused(self) -> list[int]:
+        return list(range(len(self.fields))) if self.fuse_ids is None else self.fuse_ids
+
+    def field_index(self, name: str) -> int:
+        return self.fields.index(self.field(name))
+
+    def _memo(self, key, fn):
+        if key not in self._cache:
+            self._cache[key] = fn()
+        return self._cache[key]
+
+    # ------------------------------------------------------ first stage
+    def field_ranking(self, qid: str, field_idx: int) -> Ranking:
+        f = self.fields[field_idx]
+        return self._memo(("bm25", qid, field_idx),
+                          lambda: f.search(self.dataset.queries[qid], self.depth))
+
+    def lexical_ranking(self, qid: str) -> Ranking:
+        """RRF over the fused lexical fields (just the field itself if only one)."""
+        def build():
+            runs = [self.field_ranking(qid, i) for i in self.fused]
+            return runs[0] if len(runs) == 1 else rrf(runs, k=self.rrf_k, depth=self.depth)
+        return self._memo(("lexical", qid), build)
+
+    def query_vector(self, qid: str) -> np.ndarray:
+        return self._memo(("qvec", qid),
+                          lambda: self.dense.encode_queries([self.dataset.queries[qid]])[0])
+
+    def dense_ranking(self, qid: str) -> Ranking:
+        return self._memo(("dense", qid),
+                          lambda: self.dense.search_vector(self.query_vector(qid), self.depth))
+
+    def hybrid_ranking(self, qid: str) -> Ranking:
+        return self._memo(("hybrid", qid), lambda: rrf(
+            [self.lexical_ranking(qid), self.dense_ranking(qid)], k=self.rrf_k, depth=self.depth))
+
+    # ------------------------------------------------------ cross-encoder
+    def ce_logits(self, qid: str, doc_ids: list[str]) -> np.ndarray:
+        """Cross-encoder logits with a per-(query, doc) cache."""
+        missing = [d for d in doc_ids if ("ce", qid, d) not in self._cache]
+        if missing:
+            scores = self.cross_encoder.logits(self.dataset.queries[qid],
+                                               [self.doc_text(d) for d in missing])
+            for d, s in zip(missing, scores):
+                self._cache[("ce", qid, d)] = float(s)
+        return np.array([self._cache[("ce", qid, d)] for d in doc_ids], dtype=np.float32)
+
+    def doc_vectors(self, doc_ids: list[str]) -> np.ndarray:
+        idx = [self.dataset.doc_index(d) for d in doc_ids]
+        return self.dense.doc_emb[idx]
