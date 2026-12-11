@@ -1,0 +1,82 @@
+# SciFact-TR test run with settings chosen on the dev split (train qrels):
+#   - lexical ranking L = RRF(F5, Zeyrek root)        (configs/scifact_tr_dev_fields.yaml)
+#   - DGQE judge tau_pos = 0.7, alpha = 0.3           (configs/scifact_tr_dev_dgqe*.yaml)
+# Every DGQE variant below uses these settings, so the ablations stay comparable.
+experiment: scifact_tr_tuned
+output_dir: runs/scifact_tr_tuned
+cache_dir: cache
+
+dataset:
+  path: data/scifact-tr
+  split: test
+  language: tr
+  use_title: false
+  max_queries: null
+  seed: 13
+
+lexical_fields:
+  - {kind: surface, fuse: false}
+  - {kind: prefix, n: 5}
+  - {kind: zeyrek, mode: root}
+  - {kind: zeyrek, mode: stem, fuse: false}
+  - {kind: snowball, fuse: false}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 64
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, mrr@10, recall@100, recall@1000, map]
+test_metrics: [ndcg@10, recall@100]
+references: [lexical_rrf, hybrid_rrf]
+n_resamples: 10000
+# Holm correction over the planned comparisons only; other rows report raw p.
+holm_family: [dgqe, dgqe_pool_dense_topk, dense_prf_bm25, rm3_hybrid, hybrid_ce_rerank]
+
+systems:
+  # lexical
+  - {name: bm25_surface, type: bm25, field: surface}
+  - {name: bm25_prefix5, type: bm25, field: prefix5}
+  - {name: bm25_zeyrek_root, type: bm25, field: zeyrek_root}
+  - {name: bm25_zeyrek_stem, type: bm25, field: zeyrek_stem}
+  - {name: bm25_snowball, type: bm25, field: snowball_turkish}
+  - {name: lexical_rrf, type: lexical_rrf}                       # F5 + Zeyrek root
+  - {name: rm3, type: rm3, fb_docs: 10, fb_terms: 10, orig_weight: 0.5}
+  # dense / hybrid
+  - {name: dense, type: dense}
+  - {name: dense_rocchio, type: dense_rocchio, fb_docs: 3, beta: 0.5}
+  - {name: hybrid_rrf, type: hybrid_rrf}
+  - {name: hybrid_surface, type: lexical_rrf, fields: [surface], hybrid: true}   # no morphology
+  - {name: rm3_hybrid, type: rm3, hybrid: true}
+  - {name: hybrid_ce_rerank, type: ce_rerank, base: hybrid, depth: 100}
+  # dense-evidence PRF (no judge)
+  - name: dense_prf_bm25
+    type: dgqe
+    pool: {source: dense_topk, max_size: 10}
+    evidence: {judge: none}
+    terms: {lam: 0.0}
+    alpha: 0.3
+  # proposed method (tuned)
+  - name: dgqe
+    type: dgqe
+    pool: {source: disagreement, depth: 20, min_rank_gap: 20, max_size: 10}
+    evidence: {judge: cross_encoder, mode: absolute, tau_pos: 0.7, tau_neg: 0.1}
+    terms: {scorer: contrastive, lam: 0.5}
+    selection: {n_terms: 10, mu: 0.7}
+    alpha: 0.3
+  # ablations, all with tau_pos 0.7 and alpha 0.3
+  - {name: dgqe_untuned, type: dgqe}                            # tau_pos 0.5, alpha 0.5
+  - {name: dgqe_lexical_only, type: dgqe, output: lexical, evidence: {tau_pos: 0.7}, alpha: 0.3}
+  - {name: dgqe_eq1, type: dgqe, terms: {scorer: proposal, lam: 0.5}, evidence: {tau_pos: 0.7}, alpha: 0.3}
+  - {name: dgqe_no_negatives, type: dgqe, terms: {lam: 0.0}, evidence: {tau_pos: 0.7}, alpha: 0.3}
+  - {name: dgqe_pool_dense_topk, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {tau_pos: 0.7}, alpha: 0.3}
+  - {name: dgqe_gated, type: dgqe, gate: {mode: threshold, tau: 0.5}, evidence: {tau_pos: 0.7}, alpha: 0.3}
+  - {name: dgqe_bidir, type: dgqe, bidirectional: true, evidence: {tau_pos: 0.7}, alpha: 0.3}

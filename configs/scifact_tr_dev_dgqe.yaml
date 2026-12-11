@@ -1,0 +1,60 @@
+# Dev split (SciFact-TR train qrels, 810 queries): DGQE settings, with the
+# lexical ranking L = RRF(F5, Zeyrek root) chosen in scifact_tr_dev_fields.
+experiment: scifact_tr_dev_dgqe
+output_dir: runs/scifact_tr_dev_dgqe
+cache_dir: cache
+
+dataset:
+  path: data/scifact-tr
+  split: train
+  language: tr
+  use_title: false
+  max_queries: null
+  seed: 13
+
+lexical_fields:
+  - {kind: surface, fuse: false}
+  - {kind: prefix, n: 5}
+  - {kind: zeyrek, mode: root}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 64
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, recall@100]
+test_metrics: [ndcg@10]
+references: [hybrid_rrf]
+n_resamples: 2000
+
+systems:
+  - {name: hybrid_rrf, type: hybrid_rrf}
+  - {name: dense_prf_bm25, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {judge: none}, terms: {lam: 0.0}}
+  - {name: judged_dense_pool, type: dgqe, pool: {source: dense_topk, max_size: 10}}
+  - {name: dgqe, type: dgqe}                                            # gap 20, tau_pos 0.5
+  # judge strictness
+  - {name: tau03, type: dgqe, evidence: {tau_pos: 0.3}}
+  - {name: tau02, type: dgqe, evidence: {tau_pos: 0.2}}
+  - {name: tau01, type: dgqe, evidence: {tau_pos: 0.1, tau_neg: 0.02}}
+  - {name: anchor1, type: dgqe, evidence: {mode: anchor, delta_pos: 1.0, delta_neg: 4.0}}
+  - {name: anchor2, type: dgqe, evidence: {mode: anchor, delta_pos: 2.0, delta_neg: 5.0}}
+  - {name: anchor3, type: dgqe, evidence: {mode: anchor, delta_pos: 3.0, delta_neg: 6.0}}
+  # disagreement pool
+  - {name: gap10, type: dgqe, pool: {min_rank_gap: 10}}
+  - {name: gap5, type: dgqe, pool: {min_rank_gap: 5}}
+  - {name: gap10_d30, type: dgqe, pool: {depth: 30, min_rank_gap: 10}}
+  # combinations
+  - {name: gap10_tau02, type: dgqe, pool: {min_rank_gap: 10}, evidence: {tau_pos: 0.2}}
+  - {name: gap5_tau02, type: dgqe, pool: {min_rank_gap: 5}, evidence: {tau_pos: 0.2}}
+  - {name: gap10_anchor2, type: dgqe, pool: {min_rank_gap: 10}, evidence: {mode: anchor, delta_pos: 2.0, delta_neg: 5.0}}
+  - {name: gap10_tau02_a07, type: dgqe, pool: {min_rank_gap: 10}, evidence: {tau_pos: 0.2}, alpha: 0.7}
+  - {name: gap10_tau02_a03, type: dgqe, pool: {min_rank_gap: 10}, evidence: {tau_pos: 0.2}, alpha: 0.3}
+  - {name: gap10_tau02_lam0, type: dgqe, pool: {min_rank_gap: 10}, evidence: {tau_pos: 0.2}, terms: {lam: 0.0}}

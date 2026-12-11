@@ -1,0 +1,51 @@
+# Dev split (SciFact-TR train qrels, 810 queries): DGQE settings, round 2 (stricter judge, smaller alpha), with the
+# lexical ranking L = RRF(F5, Zeyrek root) chosen in scifact_tr_dev_fields.
+experiment: scifact_tr_dev_dgqe2
+output_dir: runs/scifact_tr_dev_dgqe2
+cache_dir: cache
+
+dataset:
+  path: data/scifact-tr
+  split: train
+  language: tr
+  use_title: false
+  max_queries: null
+  seed: 13
+
+lexical_fields:
+  - {kind: surface, fuse: false}
+  - {kind: prefix, n: 5}
+  - {kind: zeyrek, mode: root}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 64
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, recall@100]
+test_metrics: [ndcg@10]
+references: [hybrid_rrf]
+n_resamples: 2000
+
+systems:
+  - {name: hybrid_rrf, type: hybrid_rrf}
+  - {name: dgqe, type: dgqe}
+  - {name: tau07, type: dgqe, evidence: {tau_pos: 0.7}}
+  - {name: tau09, type: dgqe, evidence: {tau_pos: 0.9}}
+  - {name: a03, type: dgqe, alpha: 0.3}
+  - {name: a02, type: dgqe, alpha: 0.2}
+  - {name: tau07_a03, type: dgqe, evidence: {tau_pos: 0.7}, alpha: 0.3}
+  - {name: tau09_a03, type: dgqe, evidence: {tau_pos: 0.9}, alpha: 0.3}
+  - {name: n5, type: dgqe, selection: {n_terms: 5, mu: 0.7}}
+  - {name: tau07_n5_a03, type: dgqe, evidence: {tau_pos: 0.7}, selection: {n_terms: 5, mu: 0.7}, alpha: 0.3}
+  - {name: judged_dense_pool, type: dgqe, pool: {source: dense_topk, max_size: 10}}
+  - {name: judged_dense_pool_tau07, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {tau_pos: 0.7}}
+  - {name: judged_dense_pool_a03, type: dgqe, pool: {source: dense_topk, max_size: 10}, alpha: 0.3}

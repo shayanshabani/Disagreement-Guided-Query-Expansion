@@ -1,0 +1,92 @@
+# English SciFact without titles: the matched English side of the SciFact-TR comparison.
+# Stronger reranker for final results: cross_encoder.model: BAAI/bge-reranker-v2-m3 (~8x slower).
+experiment: scifact_notitle
+output_dir: runs/scifact_notitle
+cache_dir: cache
+
+dataset:
+  path: data/scifact
+  split: test            # SciFact also has qrels/train.tsv -> use as the dev split for tuning
+  language: en
+  use_title: false            # same input as SciFact-TR (untranslated titles dropped)
+  max_queries: null
+  seed: 13
+
+# Lexical "views" of the corpus. Each gets its own BM25 index; the lexical
+# ranking is RRF over them. prefix n=5 is the language-independent "F5"
+# stemmer (Can et al. 2008).
+lexical_fields:
+  - {kind: surface}
+  - {kind: prefix, n: 5}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 64
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+generator:                 # only used with --with-llm (HyDE, query2doc)
+  model: Qwen/Qwen2.5-0.5B-Instruct
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, mrr@10, recall@100, recall@1000, map]
+test_metrics: [ndcg@10, recall@100]
+references: [lexical_rrf, hybrid_rrf]
+n_resamples: 10000
+
+systems:
+  # ---------------- lexical baselines
+  - {name: bm25_surface, type: bm25, field: surface}
+  - {name: bm25_prefix5, type: bm25, field: prefix5}
+  - {name: lexical_rrf, type: lexical_rrf}
+  - {name: rm3, type: rm3, fb_docs: 10, fb_terms: 10, orig_weight: 0.5}
+  # ---------------- dense / hybrid baselines
+  - {name: dense, type: dense}
+  - {name: dense_rocchio, type: dense_rocchio, fb_docs: 3, beta: 0.5}
+  - {name: hybrid_rrf, type: hybrid_rrf}
+  - {name: rm3_hybrid, type: rm3, hybrid: true}
+  - {name: hybrid_ce_rerank, type: ce_rerank, base: hybrid, depth: 100}
+  # ---------------- LLM baselines (need --with-llm)
+  - {name: query2doc_hybrid, type: query2doc, repeat: 5, hybrid: true}
+  - {name: hyde, type: hyde, n_docs: 1}
+  # ---------------- dense-evidence PRF for BM25 (Jedidi & Lin 2026 / CeQe style):
+  #                  dense top-k, no judge, no negatives, no gate
+  - name: dense_prf_bm25
+    type: dgqe
+    pool: {source: dense_topk, max_size: 10}
+    evidence: {judge: none}
+    terms: {lam: 0.0}
+  # ---------------- proposed method
+  - name: dgqe
+    type: dgqe
+    pool: {source: disagreement, depth: 20, min_rank_gap: 20, max_size: 10}
+    evidence: {judge: cross_encoder, mode: absolute, tau_pos: 0.5, tau_neg: 0.1}
+    terms: {scorer: contrastive, lam: 0.5}
+    selection: {n_terms: 10, mu: 0.7}
+    gate: {mode: none}
+    alpha: 0.5
+  # ---------------- ablations / variants
+  - name: dgqe_lexical_only            # no fusion with dense at the end
+    type: dgqe
+    output: lexical
+  - name: dgqe_eq1                     # the proposal's original Eq. (1) scorer
+    type: dgqe
+    terms: {scorer: proposal, lam: 0.5}
+  - name: dgqe_pool_dense_topk         # same judge, but CeQe-style pool
+    type: dgqe
+    pool: {source: dense_topk, max_size: 10}
+  - name: dgqe_anchor                  # anchor-relative CE thresholds
+    type: dgqe
+    evidence: {mode: anchor, delta_pos: 1.0, delta_neg: 4.0}
+  - name: dgqe_gated                   # expand only when retrievers disagree
+    type: dgqe
+    gate: {mode: threshold, tau: 0.5}
+  - name: dgqe_bidir                   # + lexical-only evidence updates the dense query
+    type: dgqe
+    bidirectional: true

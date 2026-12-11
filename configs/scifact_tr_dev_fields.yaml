@@ -1,0 +1,51 @@
+# Dev split (SciFact-TR train qrels, 810 queries): which lexical fields to fuse
+# into the lexical ranking L. Test queries are not used.
+experiment: scifact_tr_dev_fields
+output_dir: runs/scifact_tr_dev_fields
+cache_dir: cache
+
+dataset:
+  path: data/scifact-tr
+  split: train
+  language: tr
+  use_title: false
+  max_queries: null
+  seed: 13
+
+lexical_fields:
+  - {kind: surface}
+  - {kind: zeyrek, mode: stem}
+  - {kind: prefix, n: 5, fuse: false}
+  - {kind: snowball, fuse: false}
+  - {kind: zeyrek, mode: root, fuse: false}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 64
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, recall@100]
+test_metrics: [ndcg@10]
+references: [hybrid_rrf]
+n_resamples: 2000
+
+systems:
+  - {name: dense, type: dense}
+  - {name: hybrid_rrf, type: hybrid_rrf}                       # L = surface + zeyrek_stem
+  - {name: h_prefix5, type: lexical_rrf, fields: [prefix5], hybrid: true}
+  - {name: h_zeyrek_root, type: lexical_rrf, fields: [zeyrek_root], hybrid: true}
+  - {name: h_surface_prefix5, type: lexical_rrf, fields: [surface, prefix5], hybrid: true}
+  - {name: h_surface_root, type: lexical_rrf, fields: [surface, zeyrek_root], hybrid: true}
+  - {name: h_prefix5_root, type: lexical_rrf, fields: [prefix5, zeyrek_root], hybrid: true}
+  - {name: h_surface_prefix5_root, type: lexical_rrf, fields: [surface, prefix5, zeyrek_root], hybrid: true}
+  - {name: bm25_prefix5, type: bm25, field: prefix5}
+  - {name: bm25_zeyrek_root, type: bm25, field: zeyrek_root}
+  - {name: lex_prefix5_root, type: lexical_rrf, fields: [prefix5, zeyrek_root]}

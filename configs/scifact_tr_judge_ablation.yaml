@@ -1,0 +1,49 @@
+# Judge ablation on the SciFact-TR test set (same settings as scifact_tr_tuned.yaml):
+# separates cross-encoder filtering from negative evidence. Settings from the dev split:
+#   - lexical ranking L = RRF(F5, Zeyrek root)        (configs/scifact_tr_dev_fields.yaml)
+#   - DGQE judge tau_pos = 0.7, alpha = 0.3           (configs/scifact_tr_dev_dgqe*.yaml)
+# Every DGQE variant below uses these settings, so the ablations stay comparable.
+experiment: scifact_tr_judge_ablation
+output_dir: runs/scifact_tr_judge_ablation
+cache_dir: cache
+
+dataset:
+  path: data/scifact-tr
+  split: test
+  language: tr
+  use_title: false
+  max_queries: null
+  seed: 13
+
+lexical_fields:
+  - {kind: surface, fuse: false}
+  - {kind: prefix, n: 5}
+  - {kind: zeyrek, mode: root}
+  - {kind: zeyrek, mode: stem, fuse: false}
+  - {kind: snowball, fuse: false}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 64
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, mrr@10, recall@100, recall@1000, map]
+test_metrics: [ndcg@10, recall@100]
+references: [dense_prf_bm25, hybrid_rrf]
+n_resamples: 10000
+# Holm correction over the planned comparisons only; other rows report raw p.
+holm_family: []
+
+systems:
+  - {name: hybrid_rrf, type: hybrid_rrf}
+  - {name: dense_prf_bm25, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {judge: none}, terms: {lam: 0.0}, alpha: 0.3}
+  - {name: judged_no_negatives, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {tau_pos: 0.7}, terms: {lam: 0.0}, alpha: 0.3}
+  - {name: judged_with_negatives, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {tau_pos: 0.7}, alpha: 0.3}
