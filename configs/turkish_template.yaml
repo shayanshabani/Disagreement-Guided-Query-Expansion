@@ -1,0 +1,32 @@
+# Template for a Turkish collection in BEIR format (e.g. a TurkColBERT
+# translation fetched with scripts/prepare_hf_beir.py). Copy this file and set
+# experiment, output_dir and dataset.path.
+experiment: turkish_collection
+output_dir: runs/turkish_collection
+cache_dir: cache
+
+dataset:
+  path: data/<name>         # folder with corpus.jsonl, queries.jsonl, qrels/<split>.tsv
+  split: test
+  language: tr             # Turkish casing (I/ı, İ/i) + Turkish stopwords
+  max_queries: null
+
+lexical_fields:
+  - {kind: surface}
+  - {kind: prefix, n: 5}   # F5 (Can et al. 2008), language independent
+  - {kind: zeyrek, mode: stem}   # Zeyrek morphology (or kind: snowball)
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+
+cross_encoder:
+  model: BAAI/bge-reranker-v2-m3
+
+depth: 1000
+metrics: [ndcg@10, mrr@10, recall@100, recall@1000, map]
+test_metrics: [ndcg@10, recall@100]
+references: [lexical_rrf, hybrid_rrf]
+
+systems_from: scifact_smoke.yaml        # all baselines, DGQE and ablations

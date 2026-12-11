@@ -1,0 +1,49 @@
+# SciFact-TR smoke test: parallel Turkish translation of SciFact (same 5,183 docs,
+# same qrels), 30 test queries, small models. Compare with configs/scifact_smoke.yaml.
+experiment: scifact_tr_smoke
+output_dir: runs/scifact_tr_smoke
+cache_dir: cache
+
+dataset:
+  path: data/scifact-tr       # built by scripts/prepare_hf_beir.py selmanbaysan/scifact-tr
+  split: test                 # qrels/train.tsv serves as the dev split for tuning
+  language: tr
+  use_title: false            # titles in this translation are still English
+  max_queries: 30
+  seed: 13
+
+lexical_fields:
+  - {kind: surface}
+  - {kind: zeyrek, mode: stem}
+  - {kind: prefix, n: 5, fuse: false}
+  - {kind: snowball, fuse: false}
+  - {kind: zeyrek, mode: root, fuse: false}
+
+dense:
+  model: intfloat/multilingual-e5-small
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 64
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+generator:
+  model: Qwen/Qwen2.5-0.5B-Instruct
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, mrr@10, recall@100, recall@1000, map]
+test_metrics: [ndcg@10, recall@100]
+references: [lexical_rrf, hybrid_rrf]
+n_resamples: 10000
+
+systems_from: scifact_smoke.yaml
+extra_systems:
+  - {name: bm25_snowball, type: bm25, field: snowball_turkish}
+  - {name: bm25_zeyrek_stem, type: bm25, field: zeyrek_stem}
+  - {name: bm25_zeyrek_root, type: bm25, field: zeyrek_root}
+  - {name: rrf_surface_prefix5, type: lexical_rrf, fields: [surface, prefix5]}
+  - {name: rrf_surface_snowball, type: lexical_rrf, fields: [surface, snowball_turkish]}
