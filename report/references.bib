@@ -1,0 +1,403 @@
+% ===================== Original proposal references =====================
+@inproceedings{abe2025llmqe,
+  author = {Abe, Kenya and Takeoka, Kunihiro and Kato, Makoto P. and Oyamada, Masafumi},
+  title = {{LLM}-based Query Expansion Fails for Unfamiliar and Ambiguous Queries},
+  booktitle = {Proceedings of SIGIR 2025},
+  pages = {3035--3039},
+  year = {2025},
+  doi = {10.1145/3726302.3730222}
+}
+@inproceedings{lei2024csqe,
+  author = {Lei, Yibin and Cao, Yu and Zhou, Tianyi and Shen, Tao and Yates, Andrew},
+  title = {Corpus-Steered Query Expansion with Large Language Models},
+  booktitle = {Proceedings of EACL 2024 (Short Papers)},
+  year = {2024},
+  doi = {10.18653/v1/2024.eacl-short.34}
+}
+@inproceedings{choi2025word2passage,
+  author = {Choi, Jeonghwan and Ban, Minjeong and Kim, Minseok and Song, Hwanjun},
+  title = {{Word2Passage}: Word-level Importance Re-weighting for Query Expansion},
+  booktitle = {Findings of ACL 2025},
+  year = {2025},
+  doi = {10.18653/v1/2025.findings-acl.434}
+}
+@inproceedings{kim2026qudar,
+  author = {Kim, Joeun and Yoon, Seunghyouk and Le, Xuan-Bach and Nam, Youngeun and Kim, Doyoung and Song, Hwanjun and Lee, Jae-Gil},
+  title = {{QuDAR}: Query-Wise Dual-Perspective Adaptive Retrieval},
+  booktitle = {Proceedings of ACL 2026},
+  year = {2026},
+  doi = {10.18653/v1/2026.acl-long.1791}
+}
+@article{nuray2006,
+  author = {Nuray, Rabia and Can, Fazli},
+  title = {Automatic Ranking of Information Retrieval Systems Using Data Fusion},
+  journal = {Information Processing \& Management},
+  volume = {42}, number = {3}, pages = {595--614},
+  year = {2006},
+  doi = {10.1016/j.ipm.2005.03.023}
+}
+@article{nie2025llada,
+  author = {Nie, Shen and Zhu, Fengqi and You, Zebin and Zhang, Xiaolu and Ou, Jingyang and Hu, Jun and Zhou, Jun and Lin, Yankai and Wen, Ji-Rong and Li, Chongxuan},
+  title = {Large Language Diffusion Models},
+  journal = {arXiv preprint arXiv:2502.09992},
+  year = {2025}
+}
+@inproceedings{sahoo2024mdlm,
+  author = {Sahoo, Subham Sekhar and Arriola, Marianne and Schiff, Yair and Gokaslan, Aaron and Marroquin, Edgar and Chiu, Justin T. and Rush, Alexander and Kuleshov, Volodymyr},
+  title = {Simple and Effective Masked Diffusion Language Models},
+  booktitle = {Advances in Neural Information Processing Systems},
+  year = {2024}
+}
+@inproceedings{carbonell1998mmr,
+  author = {Carbonell, Jaime and Goldstein, Jade},
+  title = {The Use of {MMR}, Diversity-Based Reranking for Reordering Documents and Producing Summaries},
+  booktitle = {Proceedings of SIGIR 1998},
+  pages = {335--336},
+  year = {1998},
+  doi = {10.1145/290941.291025}
+}
+@inproceedings{zhou2026dllm,
+  author = {Zhou, Zhanhui and Chen, Lingjie and Tong, Hanghang and Song, Dawn},
+  title = {{dLLM}: Simple Diffusion Language Modeling},
+  booktitle = {Proceedings of ACL 2026 (System Demonstrations)},
+  pages = {78--88},
+  year = {2026},
+  doi = {10.18653/v1/2026.acl-demo.8}
+}
+@inproceedings{kose2026ragturk,
+  author = {K{\"o}se, S{\"u}ha Ka{\u{g}}an and Baytekin, Mehmet Can and Akta{\c{s}}, Burak and G{\"o}r{\"u}r, Bilge Kaan and Munis, Evren Ayberk and Y{\i}lmaz, Deniz and Kartal, Muhammed Yusuf and Toraman, Cagri},
+  title = {{RAGTurk}: Best Practices for Retrieval Augmented Generation in {Turkish}},
+  booktitle = {Proceedings of SIGTURK 2026},
+  year = {2026},
+  doi = {10.18653/v1/2026.sigturk-1.15}
+}
+@inproceedings{sunay2026morph,
+  author = {Sunay, M. B. and Yi{\u{g}}it-Sert, S.},
+  title = {The Effect of Morphological Normalization on Retrieval Performance and Answer Accuracy in {Turkish} {RAG} Systems},
+  booktitle = {Proceedings of SIU 2026},
+  year = {2026},
+  doi = {10.1109/SIU71813.2026.11636534}
+}
+@inproceedings{coltekin2014,
+  author = {{\c{C}}{\"o}ltekin, {\c{C}}a{\u{g}}r{\i}},
+  title = {A Set of Open-Source Tools for {Turkish} Natural Language Processing},
+  booktitle = {Proceedings of LREC 2014},
+  pages = {1079--1086},
+  year = {2014}
+}
+@misc{bulat2022zeyrek,
+  author = {Bulat, Olga},
+  title = {Zeyrek: Morphological Analyzer and Lemmatizer for {Turkish}},
+  howpublished = {GitHub repository, \url{https://github.com/obulat/zeyrek}},
+  year = {2022}
+}
+@article{ezerceli2025turkcolbert,
+  author = {Ezerceli, {\"O}zay and El Hussieni, Mahmoud and Ta{\c{s}}, Selva and Bayraktar, Reyhan and Terzio{\u{g}}lu, Fatma Bet{\"u}l and {\c{C}}elebi, Yusuf and Asker, Ya{\u{g}}{\i}z},
+  title = {{TurkColBERT}: A Benchmark of Dense and Late-Interaction Models for {Turkish} Information Retrieval},
+  journal = {arXiv preprint arXiv:2511.16528},
+  year = {2025}
+}
+
+% ===================== Added: closest prior work =====================
+@article{kahirov2026ceqe,
+  author = {Kahirov, Adam and Deshpande, Umesh and Sundararaman, Swaminathan},
+  title = {{CeQe}: Grounding Lexical Retrieval in Semantic Evidence},
+  journal = {arXiv preprint arXiv:2608.00452},
+  year = {2026}
+}
+@article{jedidi2026prf,
+  author = {Jedidi, Nour and Lin, Jimmy},
+  title = {A Systematic Study of Pseudo-Relevance Feedback with {LLMs}},
+  journal = {arXiv preprint arXiv:2603.11008},
+  year = {2026}
+}
+@inproceedings{li2022interpolate,
+  author = {Li, Hang and Wang, Shuai and Zhuang, Shengyao and Mourad, Ahmed and Ma, Xueguang and Lin, Jimmy and Zuccon, Guido},
+  title = {To Interpolate or not to Interpolate: {PRF}, Dense and Sparse Retrievers},
+  booktitle = {Proceedings of SIGIR 2022},
+  pages = {2495--2500},
+  year = {2022},
+  doi = {10.1145/3477495.3531884}
+}
+@inproceedings{zheng2020bertqe,
+  author = {Zheng, Zhi and Hui, Kai and He, Ben and Han, Xianpei and Sun, Le and Yates, Andrew},
+  title = {{BERT-QE}: Contextualized Query Expansion for Document Re-ranking},
+  booktitle = {Findings of EMNLP 2020},
+  pages = {4718--4728},
+  year = {2020},
+  doi = {10.18653/v1/2020.findings-emnlp.424}
+}
+@inproceedings{yu2021anceprf,
+  author = {Yu, HongChien and Xiong, Chenyan and Callan, Jamie},
+  title = {Improving Query Representations for Dense Retrieval with Pseudo Relevance Feedback},
+  booktitle = {Proceedings of CIKM 2021},
+  pages = {3592--3596},
+  year = {2021},
+  doi = {10.1145/3459637.3482124}
+}
+
+% ===================== Added: classical feedback =====================
+@incollection{rocchio1971,
+  author = {Rocchio, J. J.},
+  title = {Relevance Feedback in Information Retrieval},
+  booktitle = {The {SMART} Retrieval System: Experiments in Automatic Document Processing},
+  editor = {Salton, Gerard},
+  publisher = {Prentice-Hall},
+  pages = {313--323},
+  year = {1971}
+}
+@inproceedings{lavrenko2001rm,
+  author = {Lavrenko, Victor and Croft, W. Bruce},
+  title = {Relevance-Based Language Models},
+  booktitle = {Proceedings of SIGIR 2001},
+  pages = {120--127},
+  year = {2001},
+  doi = {10.1145/383952.383972}
+}
+@inproceedings{abduljaleel2004rm3,
+  author = {Abdul-Jaleel, Nasreen and Allan, James and Croft, W. Bruce and Diaz, Fernando and Larkey, Leah and Li, Xiaoyan and Smucker, Mark D. and Wade, Courtney},
+  title = {{UMass} at {TREC} 2004: Novelty and {HARD}},
+  booktitle = {Proceedings of TREC 2004},
+  year = {2004}
+}
+@article{carpineto2001kld,
+  author = {Carpineto, Claudio and de Mori, Renato and Romano, Giovanni and Bigi, Brigitte},
+  title = {An Information-Theoretic Approach to Automatic Query Expansion},
+  journal = {ACM Transactions on Information Systems},
+  volume = {19}, number = {1}, pages = {1--27},
+  year = {2001},
+  doi = {10.1145/366836.366860}
+}
+@inproceedings{wang2008negative,
+  author = {Wang, Xuanhui and Fang, Hui and Zhai, ChengXiang},
+  title = {A Study of Methods for Negative Relevance Feedback},
+  booktitle = {Proceedings of SIGIR 2008},
+  pages = {219--226},
+  year = {2008},
+  doi = {10.1145/1390334.1390374}
+}
+@article{robertson2009bm25,
+  author = {Robertson, Stephen and Zaragoza, Hugo},
+  title = {The Probabilistic Relevance Framework: {BM25} and Beyond},
+  journal = {Foundations and Trends in Information Retrieval},
+  volume = {3}, number = {4}, pages = {333--389},
+  year = {2009},
+  doi = {10.1561/1500000019}
+}
+
+% ===================== Added: fusion, disagreement, selective QE =====================
+@inproceedings{cormack2009rrf,
+  author = {Cormack, Gordon V. and Clarke, Charles L. A. and B{\"u}ttcher, Stefan},
+  title = {Reciprocal Rank Fusion Outperforms {Condorcet} and Individual Rank Learning Methods},
+  booktitle = {Proceedings of SIGIR 2009},
+  pages = {758--759},
+  year = {2009},
+  doi = {10.1145/1571941.1572114}
+}
+@inproceedings{fox1994combsum,
+  author = {Fox, Edward A. and Shaw, Joseph A.},
+  title = {Combination of Multiple Searches},
+  booktitle = {Proceedings of TREC-2},
+  pages = {243--252},
+  year = {1994}
+}
+@article{webber2010rbo,
+  author = {Webber, William and Moffat, Alistair and Zobel, Justin},
+  title = {A Similarity Measure for Indefinite Rankings},
+  journal = {ACM Transactions on Information Systems},
+  volume = {28}, number = {4}, articleno = {20},
+  year = {2010},
+  doi = {10.1145/1852102.1852106}
+}
+@inproceedings{aslam2007hardness,
+  author = {Aslam, Javed A. and Pavlu, Virgil},
+  title = {Query Hardness Estimation Using {Jensen-Shannon} Divergence Among Multiple Scoring Functions},
+  booktitle = {Proceedings of ECIR 2007},
+  pages = {198--209},
+  year = {2007},
+  doi = {10.1007/978-3-540-71496-5_20}
+}
+@inproceedings{amati2004selective,
+  author = {Amati, Giambattista and Carpineto, Claudio and Romano, Giovanni},
+  title = {Query Difficulty, Robustness, and Selective Application of Query Expansion},
+  booktitle = {Proceedings of ECIR 2004},
+  pages = {127--137},
+  year = {2004},
+  doi = {10.1007/978-3-540-24752-4_10}
+}
+@inproceedings{cronen2002clarity,
+  author = {Cronen-Townsend, Steve and Zhou, Yun and Croft, W. Bruce},
+  title = {Predicting Query Performance},
+  booktitle = {Proceedings of SIGIR 2002},
+  pages = {299--306},
+  year = {2002},
+  doi = {10.1145/564376.564429}
+}
+@inproceedings{arabzadeh2021,
+  author = {Arabzadeh, Negar and Yan, Xinyi and Clarke, Charles L. A.},
+  title = {Predicting Efficiency/Effectiveness Trade-offs for Dense vs. Sparse Retrieval Strategy Selection},
+  booktitle = {Proceedings of CIKM 2021},
+  pages = {2862--2866},
+  year = {2021},
+  doi = {10.1145/3459637.3482159}
+}
+
+% ===================== Added: LLM expansion & neural models =====================
+@inproceedings{gao2023hyde,
+  author = {Gao, Luyu and Ma, Xueguang and Lin, Jimmy and Callan, Jamie},
+  title = {Precise Zero-Shot Dense Retrieval without Relevance Labels},
+  booktitle = {Proceedings of ACL 2023},
+  pages = {1762--1777},
+  year = {2023},
+  doi = {10.18653/v1/2023.acl-long.99}
+}
+@inproceedings{wang2023query2doc,
+  author = {Wang, Liang and Yang, Nan and Wei, Furu},
+  title = {{Query2doc}: Query Expansion with Large Language Models},
+  booktitle = {Proceedings of EMNLP 2023},
+  pages = {9414--9423},
+  year = {2023},
+  doi = {10.18653/v1/2023.emnlp-main.585}
+}
+@inproceedings{mackie2023grf,
+  author = {Mackie, Iain and Chatterjee, Shubham and Dalton, Jeffrey},
+  title = {Generative Relevance Feedback with Large Language Models},
+  booktitle = {Proceedings of SIGIR 2023},
+  pages = {2026--2031},
+  year = {2023},
+  doi = {10.1145/3539618.3591992}
+}
+@inproceedings{formal2021splade,
+  author = {Formal, Thibault and Piwowarski, Benjamin and Clinchant, St{\'e}phane},
+  title = {{SPLADE}: Sparse Lexical and Expansion Model for First Stage Ranking},
+  booktitle = {Proceedings of SIGIR 2021},
+  pages = {2288--2292},
+  year = {2021},
+  doi = {10.1145/3404835.3463098}
+}
+@article{nogueira2019monobert,
+  author = {Nogueira, Rodrigo and Cho, Kyunghyun},
+  title = {Passage Re-ranking with {BERT}},
+  journal = {arXiv preprint arXiv:1901.04085},
+  year = {2019}
+}
+@article{wang2024me5,
+  author = {Wang, Liang and Yang, Nan and Huang, Xiaolong and Yang, Linjun and Majumder, Rangan and Wei, Furu},
+  title = {Multilingual {E5} Text Embeddings: A Technical Report},
+  journal = {arXiv preprint arXiv:2402.05672},
+  year = {2024}
+}
+@inproceedings{chen2024bgem3,
+  author = {Chen, Jianlv and Xiao, Shitao and Zhang, Peitian and Luo, Kun and Lian, Defu and Liu, Zheng},
+  title = {{M3-Embedding}: Multi-Linguality, Multi-Functionality, Multi-Granularity Text Embeddings Through Self-Knowledge Distillation},
+  booktitle = {Findings of ACL 2024},
+  pages = {2318--2335},
+  year = {2024},
+  doi = {10.18653/v1/2024.findings-acl.137}
+}
+@article{bonifacio2021mmarco,
+  author = {Bonifacio, Luiz and Jeronymo, Vitor and Abonizio, Hugo Queiroz and Campiotti, Israel and Fadaee, Marzieh and Lotufo, Roberto and Nogueira, Rodrigo},
+  title = {{mMARCO}: A Multilingual Version of the {MS MARCO} Passage Ranking Dataset},
+  journal = {arXiv preprint arXiv:2108.13897},
+  year = {2021}
+}
+@article{ye2025dream,
+  author = {Ye, Jiacheng and Xie, Zhihui and Zheng, Lin and Gao, Jiahui and Wu, Zirui and Jiang, Xin and Li, Zhenguo and Kong, Lingpeng},
+  title = {{Dream 7B}: Diffusion Large Language Models},
+  journal = {arXiv preprint arXiv:2508.15487},
+  year = {2025}
+}
+
+% ===================== Added: Turkish IR & language independence =====================
+@article{can2008turkish,
+  author = {Can, Fazli and Kocberber, Seyit and Balcik, Erman and Kaynak, Cihan and Ocalan, H. Cagdas and Vursavas, Onur M.},
+  title = {Information Retrieval on {Turkish} Texts},
+  journal = {Journal of the American Society for Information Science and Technology},
+  volume = {59}, number = {3}, pages = {407--421},
+  year = {2008},
+  doi = {10.1002/asi.20750}
+}
+@article{mcnamee2004ngram,
+  author = {McNamee, Paul and Mayfield, James},
+  title = {Character {N}-Gram Tokenization for {European} Language Text Retrieval},
+  journal = {Information Retrieval},
+  volume = {7}, number = {1--2}, pages = {73--97},
+  year = {2004},
+  doi = {10.1023/B:INRT.0000009441.78971.be}
+}
+@inproceedings{coltekin2010trmorph,
+  author = {{\c{C}}{\"o}ltekin, {\c{C}}a{\u{g}}r{\i}},
+  title = {A Freely Available Morphological Analyzer for {Turkish}},
+  booktitle = {Proceedings of LREC 2010},
+  year = {2010}
+}
+@article{akin2007zemberek,
+  author = {Ak{\i}n, Ahmet Af{\c{s}}{\i}n and Ak{\i}n, Mehmet D{\"u}ndar},
+  title = {Zemberek, an Open Source {NLP} Framework for {Turkic} Languages},
+  journal = {Structure},
+  volume = {10},
+  pages = {1--5},
+  year = {2007}
+}
+
+% ===================== Added: evaluation =====================
+@article{sakai2005ri,
+  author = {Sakai, Tetsuya and Manabe, Toshihiko and Koyama, Makoto},
+  title = {Flexible Pseudo-Relevance Feedback via Selective Sampling},
+  journal = {ACM Transactions on Asian Language Information Processing},
+  volume = {4}, number = {2}, pages = {111--135},
+  year = {2005},
+  doi = {10.1145/1105696.1105699}
+}
+@inproceedings{collinsthompson2009,
+  author = {Collins-Thompson, Kevyn},
+  title = {Reducing the Risk of Query Expansion via Robust Constrained Optimization},
+  booktitle = {Proceedings of CIKM 2009},
+  pages = {837--846},
+  year = {2009},
+  doi = {10.1145/1645953.1646059}
+}
+@inproceedings{smucker2007significance,
+  author = {Smucker, Mark D. and Allan, James and Carterette, Ben},
+  title = {A Comparison of Statistical Significance Tests for Information Retrieval Evaluation},
+  booktitle = {Proceedings of CIKM 2007},
+  pages = {623--632},
+  year = {2007},
+  doi = {10.1145/1321440.1321528}
+}
+@article{holm1979,
+  author = {Holm, Sture},
+  title = {A Simple Sequentially Rejective Multiple Test Procedure},
+  journal = {Scandinavian Journal of Statistics},
+  volume = {6}, number = {2}, pages = {65--70},
+  year = {1979}
+}
+@inproceedings{thakur2021beir,
+  author = {Thakur, Nandan and Reimers, Nils and R{\"u}ckl{\'e}, Andreas and Srivastava, Abhishek and Gurevych, Iryna},
+  title = {{BEIR}: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models},
+  booktitle = {Proceedings of NeurIPS 2021 Datasets and Benchmarks Track},
+  year = {2021}
+}
+@inproceedings{wadden2020scifact,
+  author = {Wadden, David and Lin, Shanchuan and Lo, Kyle and Wang, Lucy Lu and van Zuylen, Madeleine and Cohan, Arman and Hajishirzi, Hannaneh},
+  title = {Fact or Fiction: Verifying Scientific Claims},
+  booktitle = {Proceedings of EMNLP 2020},
+  pages = {7534--7550},
+  year = {2020},
+  doi = {10.18653/v1/2020.emnlp-main.609}
+}
+
+@misc{porter2001snowball,
+  author = {Martin F. Porter},
+  title = {Snowball: A Language for Stemming Algorithms},
+  year = {2001},
+  howpublished = {\url{https://snowballstem.org/texts/introduction.html}}
+}
+
+@misc{baysan2026scifacttr,
+  author = {Selman Baysan},
+  title = {{SciFact-TR}: Turkish Translation of the {SciFact} Retrieval Collection},
+  year = {2025},
+  howpublished = {Hugging Face dataset},
+  url = {https://huggingface.co/datasets/selmanbaysan/scifact-tr}
+}
