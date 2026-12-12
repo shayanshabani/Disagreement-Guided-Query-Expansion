@@ -91,7 +91,9 @@ RM3, dense PRF and DGQE soft are all significantly better than BM25 (Holm p < 0.
 On dev, the advantage of DGQE soft over RM3 grew with disagreement: +0.008, +0.032
 and +0.076 nDCG@10 in the low, middle and high third. We stated this as a hypothesis
 before seeing any test result, and **the test set did not confirm it**: -0.009, +0.065, +0.001.
-Only the middle third is consistent. This must not be reported as a finding.
+Only the middle third is consistent. On this evidence alone it must not be reported as
+a finding. (Update: [step 2](../step2_two_source_heldout/README.md) tested it again on
+1,524 new queries and confirmed it.)
 
 So the disagreement pool as proposed does not work as a feedback source here either,
 although 10% of its passages are relevant (0.6-1.0% on SciFact).

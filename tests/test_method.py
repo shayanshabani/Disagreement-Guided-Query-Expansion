@@ -1,8 +1,11 @@
+import importlib.util
+
 import numpy as np
+import pytest
 
 from dgqe.context import SearchContext
-from dgqe.method.disagreement import doc_disagreement
-from dgqe.method.evidence import EvidenceConfig, partition
+from dgqe.method.disagreement import PoolConfig, doc_disagreement, source_share
+from dgqe.method.evidence import Evidence, EvidenceConfig, merge_sources, partition
 from dgqe.method.pipeline import DGQE, DGQEConfig
 from dgqe.method.selection import SelectionConfig, char_jaccard, mmr_select
 from dgqe.method.term_scoring import TermScoringConfig, candidate_terms, score_terms
@@ -80,3 +83,47 @@ def test_soft_mode_keeps_all_and_mirror_fills_only_negatives(ctx):
     assert ev.positive == ids and ev.weights[0] > ev.weights[1] > ev.weights[2] and not ev.negative
     ev = partition(ids, logits, soft, negatives_only=True)
     assert ev.negative == ["c"] and not ev.positive
+
+
+def test_source_share_modes():
+    assert source_share(PoolConfig(dense_share=0.3), 0.9) == 0.3
+    cfg = PoolConfig(share_mode="disagreement", dense_share=0.5, share_slope=1.0)
+    assert source_share(cfg, 0.5) == 0.5 and source_share(cfg, 0.9) == pytest.approx(0.9)
+    assert source_share(cfg, 5.0) == 1.0
+    cfg = PoolConfig(share_mode="judge")
+    good, bad = np.array([2.0, 1.0]), np.array([-5.0, -6.0])
+    assert source_share(cfg, 0.5, good, bad) > 0.9
+    assert source_share(cfg, 0.5, good, good) == pytest.approx(0.5)
+    with pytest.raises(ValueError):
+        source_share(cfg, 0.5)
+
+
+def test_merge_sources_counts_shared_passages_twice():
+    dense = Evidence(positive=["a", "b"], weights=[0.5, 0.5])
+    lexical = Evidence(positive=["b", "c"], weights=[0.5, 0.5])
+    ev = merge_sources(dense, lexical, 0.5)
+    assert dict(zip(ev.positive, ev.weights)) == {"a": 0.25, "b": 0.5, "c": 0.25}
+    assert merge_sources(dense, lexical, 1.0).positive == ["a", "b"]
+    assert merge_sources(dense, Evidence(), 0.5) is dense
+
+
+def test_both_sources_with_full_share_equal_one_source(ctx):
+    def run(**pool):
+        cfg = {"pool": {"max_size": 3, **pool}, "evidence": {"mode": "soft"},
+               "terms": {"min_df_in_pos": 1, "lam": 0.0}, "selection": {"mu": 1.0}, "output": "lexical"}
+        return DGQE(ctx, DGQEConfig.from_dict(cfg)).run_query("q1")
+    for share, source in ((1.0, "dense_topk"), (0.0, "lexical_topk")):
+        both, diag = run(source="both", dense_share=share)
+        assert diag["dense_share"] == share
+        assert both == pytest.approx(run(source=source)[0])
+    assert run(source="both", share_mode="judge")[1]["expanded"]
+
+
+def test_split_removes_near_duplicate_queries():
+    spec = importlib.util.spec_from_file_location("split_queries", "scripts/split_queries.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    texts = {"a": "vitamin d", "b": "vitamin d", "c": "eggs", "d": "egg industry", "e": "tea"}
+    rels = {"a": {"1"}, "b": {"2"}, "c": {"3", "4", "5", "6", "7"}, "d": {"3", "4", "5", "6"}, "e": {"3"}}
+    g = mod.duplicate_groups(texts, rels, 0.8)
+    assert g["a"] == g["b"] and g["c"] == g["d"] and len(set(g.values())) == 3

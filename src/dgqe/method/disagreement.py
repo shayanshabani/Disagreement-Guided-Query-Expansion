@@ -16,6 +16,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+import numpy as np
+
 from dgqe.retrieval.base import Ranking, rank_positions, ranked_ids
 
 
@@ -49,11 +51,15 @@ def disagreement(lexical: Ranking, dense: Ranking, depth: int = 100, p: float = 
 
 @dataclass
 class PoolConfig:
-    source: str = "disagreement"   # disagreement | dense_topk | lexical_topk | hybrid_topk | agreement
+    source: str = "disagreement"   # disagreement | dense_topk | lexical_topk | hybrid_topk | agreement | both
     depth: int = 20                # how deep in the *source* ranking we look
     min_rank_gap: int = 20         # rank_other(d) - rank_source(d) >= gap   (disagreement)
     max_size: int = 10             # at most this many passages go to the judge
     boost: float = 0.0             # > 0: weight feedback passage d by 1 + boost * doc_disagreement(d)
+    # source "both": top max_size passages of each retriever, P = share * dense + (1 - share) * lexical
+    share_mode: str = "fixed"      # fixed | disagreement | judge (see source_share)
+    dense_share: float = 0.5       # share of the dense side; for "disagreement" the value at delta = 0.5
+    share_slope: float = 0.0       # "disagreement": share = dense_share + share_slope * (delta - 0.5)
 
 
 def _gap_pool(primary: Ranking, other: Ranking, cfg: PoolConfig) -> list[str]:
@@ -84,11 +90,38 @@ def build_pool(cfg: PoolConfig, lexical: Ranking, dense: Ranking, hybrid: Rankin
         return ranked_ids(lexical, cfg.max_size)
     if src == "hybrid_topk":
         return ranked_ids(hybrid, cfg.max_size)
+    if src == "both":
+        return list(dict.fromkeys(ranked_ids(dense, cfg.max_size) + ranked_ids(lexical, cfg.max_size)))
     if src == "agreement":
         other_pos = rank_positions(other)
         both = [d for d in ranked_ids(primary, cfg.depth) if other_pos.get(d, math.inf) <= cfg.depth]
         return both[: cfg.max_size]
     raise ValueError(f"unknown pool source {src!r}")
+
+
+def source_share(cfg: PoolConfig, dis: float, dense_logits: np.ndarray | None = None,
+                 lexical_logits: np.ndarray | None = None, temperature: float = 1.0) -> float:
+    """Share of the dense passages in the two-source feedback model, in [0, 1].
+
+    fixed         the same share for every query
+    disagreement  moves linearly with the query-level disagreement delta = 1 - RBO
+    judge         Z_D / (Z_D + Z_L) with Z = sum exp(logit / temperature): the side
+                  whose passages the cross-encoder finds more relevant counts more
+
+    The share only matters where the retrievers disagree: if both return the
+    same passages, every share gives nearly the same feedback model.
+    """
+    if cfg.share_mode == "fixed":
+        return cfg.dense_share
+    if cfg.share_mode == "disagreement":
+        return min(1.0, max(0.0, cfg.dense_share + cfg.share_slope * (dis - 0.5)))
+    if cfg.share_mode == "judge":
+        if dense_logits is None or lexical_logits is None:
+            raise ValueError("share_mode 'judge' needs the cross-encoder judge")
+        top = max(dense_logits.max(), lexical_logits.max())
+        z_d, z_l = (float(np.exp((x - top) / temperature).sum()) for x in (dense_logits, lexical_logits))
+        return z_d / (z_d + z_l)
+    raise ValueError(f"unknown share mode {cfg.share_mode!r}")
 
 
 def doc_disagreement(doc_ids: list[str], source: Ranking, other: Ranking,

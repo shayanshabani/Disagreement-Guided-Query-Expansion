@@ -9,7 +9,9 @@ Per query (step numbers match Algorithm 1 in report/main.tex):
  4. Judge: cross-encoder logits on the pool only -> P (credible), N
     (distractors), U (unused). No credible evidence -> no expansion.
     Options: evidence.negatives="mirror" takes N from the opposite pool (L
-    high, D low); pool.boost weights P by passage-level disagreement.
+    high, D low); pool.boost weights P by passage-level disagreement;
+    pool.source="both" judges the top passages of both retrievers and mixes the
+    two feedback sets with a fixed, disagreement-based or judge-based share.
  5. For every lexical field: score candidate terms from P against N
     (contrastive scorer), pick terms with MMR, build q' = (1-a g) q + a g e,
     and search the full index with q'.
@@ -32,8 +34,8 @@ import numpy as np
 from dgqe.context import SearchContext
 from dgqe.feedback.rocchio import rocchio_vector
 from dgqe.feedback.term_stats import interpolate
-from dgqe.method.disagreement import GateConfig, PoolConfig, build_pool, disagreement, doc_disagreement, gate_factor
-from dgqe.method.evidence import Evidence, EvidenceConfig, partition
+from dgqe.method.disagreement import GateConfig, PoolConfig, build_pool, disagreement, doc_disagreement, gate_factor, source_share
+from dgqe.method.evidence import Evidence, EvidenceConfig, merge_sources, partition
 from dgqe.method.selection import SelectionConfig, mmr_select
 from dgqe.method.term_scoring import TermScoringConfig, candidate_terms, score_terms
 from dgqe.retrieval.base import Ranking, ranked_ids
@@ -94,6 +96,20 @@ class DGQE:
             extra = 1
         return partition(pool, logits, cfg, anchor, negatives_only), len(pool) + extra
 
+    def _judge_both(self, qid: str, pool: list[str], lexical: Ranking, dense: Ranking,
+                    hybrid: Ranking, dis: float) -> tuple[Evidence, int, float]:
+        """Judge the top passages of each retriever and merge the two feedback sets."""
+        cfg = self.cfg
+        d_ids, l_ids = ranked_ids(dense, cfg.pool.max_size), ranked_ids(lexical, cfg.pool.max_size)
+        (ev_d, _), (ev_l, _) = self._judge(qid, d_ids, hybrid), self._judge(qid, l_ids, hybrid)
+        logits: tuple = (None, None)
+        if cfg.evidence.judge != "none" and d_ids and l_ids:
+            logits = self.ctx.ce_logits(qid, d_ids), self.ctx.ce_logits(qid, l_ids)
+        share = 1.0 if not l_ids else source_share(cfg.pool, dis, *logits,
+                                                   temperature=cfg.evidence.temperature)
+        pairs = 0 if cfg.evidence.judge == "none" else len(pool)
+        return merge_sources(ev_d, ev_l, share), pairs, share
+
     # ------------------------------------------------------- lexical side
     def _expand_field(self, field_idx: int, qid: str, ev: Evidence, strength: float,
                       context: list[str]) -> tuple[Ranking, dict[str, float]]:
@@ -141,7 +157,11 @@ class DGQE:
         if g > 0:
             # 3. pool   4. judge
             pool = build_pool(cfg.pool, lexical, dense, hybrid, direction="dense_to_lexical")
-            ev, pairs = self._judge(qid, pool, hybrid)
+            if cfg.pool.source == "both":
+                ev, pairs, share = self._judge_both(qid, pool, lexical, dense, hybrid, dis)
+                diag["dense_share"] = round(share, 4)
+            else:
+                ev, pairs = self._judge(qid, pool, hybrid)
             if cfg.evidence.negatives == "mirror":
                 mirror = build_pool(replace(cfg.pool, source="disagreement"), lexical, dense, hybrid,
                                     direction="lexical_to_dense")

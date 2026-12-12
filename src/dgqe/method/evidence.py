@@ -81,3 +81,20 @@ def partition(doc_ids: list[str], logits: np.ndarray | None, cfg: EvidenceConfig
     if ev.positive:
         ev.weights = softmax(np.asarray(pos_logits), cfg.temperature).tolist()
     return ev
+
+
+def merge_sources(dense: Evidence, lexical: Evidence, dense_share: float) -> Evidence:
+    """Two-source feedback: w_d = share * w_dense(d) + (1 - share) * w_lexical(d).
+
+    A passage found by both retrievers gets weight from both. If one side has no
+    feedback, the other side is used alone."""
+    if not dense.positive or not lexical.positive:
+        return dense if dense.positive else lexical
+    w: dict[str, float] = {}
+    for ev, share in ((dense, dense_share), (lexical, 1.0 - dense_share)):
+        for d, x in zip(ev.positive, ev.weights):
+            w[d] = w.get(d, 0.0) + share * x
+    w = {d: x for d, x in w.items() if x > 0}
+    return Evidence(positive=list(w), weights=list(w.values()),
+                    negative=list(dict.fromkeys(dense.negative + lexical.negative)),
+                    uncertain=list(dict.fromkeys(dense.uncertain + lexical.uncertain)))

@@ -1,0 +1,65 @@
+# Two-source expansion, HELD-OUT split (1,524 former training queries of NFCorpus,
+# without near-duplicates of each other or of dev/test). All settings were fixed on
+# tune and dev before this file was first run.
+# Planned: H1 dgqe_two_source and dgqe_soft > rm3;  H2 both > dense_prf;
+#          H3 dgqe_two_source > dgqe_soft;  H4 two_share_disagreement > fixed share;
+#          H5 the nDCG@10 gain of dgqe_two_source over rm3 is larger in the third of
+#          the queries with the highest disagreement than in the lowest third
+#          (scripts/expansion_analysis.py; failed on test for dgqe_soft, see step 1).
+experiment: nfcorpus_heldout_two_source
+output_dir: runs/nfcorpus_heldout_two_source
+cache_dir: cache
+
+dataset:
+  path: data/nfcorpus          # then: python scripts/split_queries.py data/nfcorpus --tune 500
+  split: heldout
+  language: en
+  max_queries: null
+  seed: 13
+
+lexical_fields:
+  - {kind: snowball, stemmer: english}        # standard stemmed BM25
+  - {kind: surface, fuse: false}
+  - {kind: prefix, n: 5, fuse: false}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 32
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, recall@100, recall@1000, map]
+test_metrics: [ndcg@10, recall@100, map]
+references: [bm25, rm3, dense_prf, dgqe_soft, dgqe_two_source, hybrid_rrf, rm3_hybrid]
+holm_family: [bm25, rm3, dense_prf, dgqe_soft, dgqe_two_source, hybrid_rrf, rm3_hybrid, dense_prf_hybrid, dgqe_soft_hybrid, dgqe_two_source_hybrid, two_share_disagreement]
+n_resamples: 10000
+systems:
+  # --- retrieval references
+  - {name: bm25, type: lexical_rrf}
+  - {name: dense, type: dense}
+  - {name: hybrid_rrf, type: hybrid_rrf}
+  # --- expansion methods, BM25 output only
+  - {name: rm3, type: rm3, fb_docs: 5, fb_terms: 40, orig_weight: 0.5}
+  - {name: dense_prf, type: dgqe, pool: {source: dense_topk, max_size: 5}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: dgqe_soft, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: dgqe_two_source, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- how the share of the dense side is set
+  - {name: two_share_disagreement, type: dgqe, pool: {source: both, max_size: 10, share_mode: disagreement, dense_share: 0.5, share_slope: 0.5}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_share_judge, type: dgqe, pool: {source: both, max_size: 10, share_mode: judge}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- ablations
+  - {name: two_no_judge, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: soft_pool_lexical_topk, type: dgqe, pool: {source: lexical_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: soft_pool_disagreement, type: dgqe, pool: {source: disagreement, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: soft_pool_agreement, type: dgqe, pool: {source: agreement, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- fused with the dense run
+  - {name: rm3_hybrid, type: rm3, fb_docs: 5, fb_terms: 40, orig_weight: 0.5, hybrid: true}
+  - {name: dense_prf_hybrid, type: dgqe, pool: {source: dense_topk, max_size: 5}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}
+  - {name: dgqe_soft_hybrid, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}
+  - {name: dgqe_two_source_hybrid, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}

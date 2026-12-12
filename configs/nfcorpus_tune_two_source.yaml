@@ -1,0 +1,90 @@
+# Two-source expansion, TUNING split (500 former training queries of NFCorpus).
+# The share of the dense side and the RM3 baseline are chosen here, together with dev.
+experiment: nfcorpus_tune_two_source
+output_dir: runs/nfcorpus_tune_two_source
+cache_dir: cache
+
+dataset:
+  path: data/nfcorpus          # then: python scripts/split_queries.py data/nfcorpus --tune 500
+  split: tune
+  language: en
+  max_queries: null
+  seed: 13
+
+lexical_fields:
+  - {kind: snowball, stemmer: english}        # standard stemmed BM25
+  - {kind: surface, fuse: false}
+  - {kind: prefix, n: 5, fuse: false}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 32
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, recall@100, recall@1000, map]
+test_metrics: [ndcg@10, recall@100, map]
+references: [rm3, dgqe_soft, dgqe_two_source]
+n_resamples: 10000
+systems:
+  # --- retrieval references
+  - {name: bm25, type: lexical_rrf}
+  - {name: dense, type: dense}
+  - {name: hybrid_rrf, type: hybrid_rrf}
+  # --- expansion methods, BM25 output only
+  - {name: rm3, type: rm3, fb_docs: 5, fb_terms: 40, orig_weight: 0.5}
+  - {name: dense_prf, type: dgqe, pool: {source: dense_topk, max_size: 5}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: dgqe_soft, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: dgqe_two_source, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- how the share of the dense side is set
+  - {name: two_share_disagreement, type: dgqe, pool: {source: both, max_size: 10, share_mode: disagreement, dense_share: 0.5, share_slope: 0.5}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_share_judge, type: dgqe, pool: {source: both, max_size: 10, share_mode: judge}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- ablations
+  - {name: two_no_judge, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: soft_pool_lexical_topk, type: dgqe, pool: {source: lexical_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- RM3 grid
+  - {name: rm3_d5_t10_w05, type: rm3, fb_docs: 5, fb_terms: 10, orig_weight: 0.5}
+  - {name: rm3_d5_t10_w07, type: rm3, fb_docs: 5, fb_terms: 10, orig_weight: 0.7}
+  - {name: rm3_d5_t20_w05, type: rm3, fb_docs: 5, fb_terms: 20, orig_weight: 0.5}
+  - {name: rm3_d5_t20_w07, type: rm3, fb_docs: 5, fb_terms: 20, orig_weight: 0.7}
+  - {name: rm3_d5_t40_w05, type: rm3, fb_docs: 5, fb_terms: 40, orig_weight: 0.5}
+  - {name: rm3_d5_t40_w07, type: rm3, fb_docs: 5, fb_terms: 40, orig_weight: 0.7}
+  - {name: rm3_d10_t10_w05, type: rm3, fb_docs: 10, fb_terms: 10, orig_weight: 0.5}
+  - {name: rm3_d10_t10_w07, type: rm3, fb_docs: 10, fb_terms: 10, orig_weight: 0.7}
+  - {name: rm3_d10_t20_w05, type: rm3, fb_docs: 10, fb_terms: 20, orig_weight: 0.5}
+  - {name: rm3_d10_t20_w07, type: rm3, fb_docs: 10, fb_terms: 20, orig_weight: 0.7}
+  - {name: rm3_d10_t40_w05, type: rm3, fb_docs: 10, fb_terms: 40, orig_weight: 0.5}
+  - {name: rm3_d10_t40_w07, type: rm3, fb_docs: 10, fb_terms: 40, orig_weight: 0.7}
+  # --- fixed share
+  - {name: two_b03, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.3}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_b05, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.5}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_b085, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.85}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- share by disagreement: base and slope
+  - {name: two_dis_b05_sm10, type: dgqe, pool: {source: both, max_size: 10, share_mode: disagreement, dense_share: 0.5, share_slope: -1.0}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_dis_b05_sm05, type: dgqe, pool: {source: both, max_size: 10, share_mode: disagreement, dense_share: 0.5, share_slope: -0.5}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_dis_b05_s05, type: dgqe, pool: {source: both, max_size: 10, share_mode: disagreement, dense_share: 0.5, share_slope: 0.5}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_dis_b05_s10, type: dgqe, pool: {source: both, max_size: 10, share_mode: disagreement, dense_share: 0.5, share_slope: 1.0}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_dis_b07_sm10, type: dgqe, pool: {source: both, max_size: 10, share_mode: disagreement, dense_share: 0.7, share_slope: -1.0}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_dis_b07_sm05, type: dgqe, pool: {source: both, max_size: 10, share_mode: disagreement, dense_share: 0.7, share_slope: -0.5}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_dis_b07_s05, type: dgqe, pool: {source: both, max_size: 10, share_mode: disagreement, dense_share: 0.7, share_slope: 0.5}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_dis_b07_s10, type: dgqe, pool: {source: both, max_size: 10, share_mode: disagreement, dense_share: 0.7, share_slope: 1.0}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- other parameters
+  - {name: two_k5, type: dgqe, pool: {source: both, max_size: 5, dense_share: 0.7}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_n10, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 10, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_n30, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 30, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_a04, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.4, output: lexical}
+  - {name: two_a06, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.6, output: lexical}
+  - {name: two_T2, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {mode: soft, temperature: 2.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: two_T5, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {mode: soft, temperature: 5.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- fused with the dense run
+  - {name: rm3_hybrid, type: rm3, fb_docs: 5, fb_terms: 40, orig_weight: 0.5, hybrid: true}
+  - {name: dense_prf_hybrid, type: dgqe, pool: {source: dense_topk, max_size: 5}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}
+  - {name: dgqe_soft_hybrid, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}
+  - {name: dgqe_two_source_hybrid, type: dgqe, pool: {source: both, max_size: 10, dense_share: 0.7}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}

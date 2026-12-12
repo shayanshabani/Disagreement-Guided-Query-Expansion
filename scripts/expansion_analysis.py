@@ -21,6 +21,19 @@ from scipy.stats import spearmanr
 from dgqe.evaluation.significance import paired_randomization_test
 
 
+def group_difference_test(high: np.ndarray, low: np.ndarray, n_resamples: int = 10000,
+                          seed: int = 13) -> float:
+    """Two-sided permutation test for equal mean gain in two groups of queries."""
+    both, k = np.concatenate([high, low]), len(high)
+    observed = abs(high.mean() - low.mean())
+    rng = np.random.default_rng(seed)
+    hits = 0
+    for _ in range(n_resamples):
+        x = rng.permutation(both)
+        hits += abs(x[:k].mean() - x[k:].mean()) >= observed - 1e-12
+    return (hits + 1) / (n_resamples + 1)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir")
@@ -42,10 +55,10 @@ def main() -> None:
         ref = per_query[args.reference][m]
         print(f"\n### {m}, gain over {args.reference}\n")
         head = [f"delta {delta[g[0]]:.2f}-{delta[g[-1]]:.2f} (n={len(g)})" for g in groups]
-        print("| system | " + " | ".join(head) + " | Spearman(delta, gain) |")
-        print("|---" * (len(head) + 2) + "|")
+        print("| system | " + " | ".join(head) + " | highest - lowest | Spearman(delta, gain) |")
+        print("|---" * (len(head) + 3) + "|")
         print(f"| {args.reference} (value) | "
-              + " | ".join(f"{np.mean([ref[q] for q in g]):.3f}" for g in groups) + " | |")
+              + " | ".join(f"{np.mean([ref[q] for q in g]):.3f}" for g in groups) + " | | |")
         for name in args.systems:
             pq = per_query[name][m]
             cells = []
@@ -53,6 +66,8 @@ def main() -> None:
                 gain = np.mean([pq[q] - ref[q] for q in g])
                 p = paired_randomization_test({q: pq[q] for q in g}, {q: ref[q] for q in g})
                 cells.append(f"{gain:+.3f} (p={p:.3f})")
+            high, low = (np.array([pq[q] - ref[q] for q in g]) for g in (groups[-1], groups[0]))
+            cells.append(f"{high.mean() - low.mean():+.3f} (p={group_difference_test(high, low):.3f})")
             rho, p = spearmanr([delta[q] for q in qids], [pq[q] - ref[q] for q in qids])
             print(f"| {name} | " + " | ".join(cells) + f" | {rho:+.2f} (p={p:.3f}) |")
 
