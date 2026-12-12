@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
 from dgqe.retrieval.bm25 import BM25Index
 
@@ -24,9 +25,10 @@ class SelectionConfig:
     cooc_weight: float = 0.5      # a in the similarity mix
 
 
-def char_ngrams(term: str, n: int = 3) -> set[str]:
+@lru_cache(maxsize=200_000)
+def char_ngrams(term: str, n: int = 3) -> frozenset[str]:
     t = f"_{term}_"
-    return {t[i : i + n] for i in range(max(1, len(t) - n + 1))}
+    return frozenset(t[i : i + n] for i in range(max(1, len(t) - n + 1)))
 
 
 def char_jaccard(a: str, b: str) -> float:
@@ -62,12 +64,12 @@ def mmr_select(scores: dict[str, float], cfg: SelectionConfig, index: BM25Index 
         return cfg.cooc_weight * co + (1 - cfg.cooc_weight) * char_jaccard(a, b)
 
     selected: list[str] = []
-    remaining = set(norm)
+    remaining = sorted(norm)
+    redundancy = dict.fromkeys(remaining, 0.0)      # max similarity to the selected terms so far
     while remaining and len(selected) < cfg.n_terms:
-        def mmr(t: str) -> float:
-            red = max((sim(t, s) for s in selected), default=0.0)
-            return cfg.mu * norm[t] - (1 - cfg.mu) * red
-        nxt = max(sorted(remaining), key=mmr)
+        nxt = max(remaining, key=lambda t: cfg.mu * norm[t] - (1 - cfg.mu) * redundancy[t])
         selected.append(nxt)
         remaining.remove(nxt)
+        for t in remaining:
+            redundancy[t] = max(redundancy[t], sim(t, nxt))
     return {t: scores[t] for t in selected}

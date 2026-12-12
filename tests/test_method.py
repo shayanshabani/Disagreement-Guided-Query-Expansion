@@ -1,6 +1,9 @@
 import numpy as np
 
+from dgqe.context import SearchContext
+from dgqe.method.disagreement import doc_disagreement
 from dgqe.method.evidence import EvidenceConfig, partition
+from dgqe.method.pipeline import DGQE, DGQEConfig
 from dgqe.method.selection import SelectionConfig, char_jaccard, mmr_select
 from dgqe.method.term_scoring import TermScoringConfig, candidate_terms, score_terms
 
@@ -43,3 +46,37 @@ def test_mmr_prefers_diverse_terms():
     assert set(plain) == {"fracture", "fractures"}
     assert set(diverse) == {"fracture", "calcium"}
     assert char_jaccard("kitap", "kitaplar") > char_jaccard("kitap", "masa")
+
+
+def test_doc_disagreement_is_soft_version_of_the_pool():
+    dense = {"a": 3.0, "b": 2.0, "c": 1.0}
+    lexical = {"b": 9.0, "a": 8.0}                       # c is missed by BM25
+    u = doc_disagreement(["a", "b", "c"], dense, lexical, max_rank=1000)
+    assert u[1] == 0.0 and 0 < u[0] < u[2] < 1
+
+
+def test_boost_and_mirror_negatives_change_the_expansion(ctx):
+    base = {"pool": {"source": "dense_topk", "max_size": 4}, "terms": {"min_df_in_pos": 1},
+            "evidence": {"tau_pos": 0.5, "tau_neg": 0.5}, "output": "lexical"}
+    _, plain = DGQE(ctx, DGQEConfig.from_dict(base)).run_query("q1")
+    mirror = {**base, "pool": {**base["pool"], "min_rank_gap": 1, "boost": 2.0},
+              "evidence": {**base["evidence"], "negatives": "mirror"}}
+    ranking, diag = DGQE(ctx, DGQEConfig.from_dict(mirror)).run_query("q1")
+    assert ranking and diag["pos"] == plain["pos"] and diag["ce_pairs"] >= plain["ce_pairs"]
+
+
+def test_ce_scores_survive_on_disk(ctx, tmp_path):
+    ctx.ce_cache_path = tmp_path / "ce.json"
+    first = ctx.ce_logits("q1", ["d1", "d2"])
+    ctx.save_ce_cache()
+    again = SearchContext(dataset=ctx.dataset, fields=ctx.fields, ce_cache_path=ctx.ce_cache_path)
+    np.testing.assert_allclose(again.ce_logits("q1", ["d1", "d2"]), first)   # no cross-encoder needed
+
+
+def test_soft_mode_keeps_all_and_mirror_fills_only_negatives(ctx):
+    ids, logits = ["a", "b", "c"], np.array([3.0, 0.0, -4.0])
+    soft = EvidenceConfig(mode="soft", tau_neg=0.1, temperature=3.0)
+    ev = partition(ids, logits, soft)
+    assert ev.positive == ids and ev.weights[0] > ev.weights[1] > ev.weights[2] and not ev.negative
+    ev = partition(ids, logits, soft, negatives_only=True)
+    assert ev.negative == ["c"] and not ev.positive

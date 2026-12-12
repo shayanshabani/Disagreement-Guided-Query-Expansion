@@ -8,6 +8,8 @@ Per query (step numbers match Algorithm 1 in report/main.tex):
  3. Pool: passages D ranks high but L ranks much lower (disagreement pool).
  4. Judge: cross-encoder logits on the pool only -> P (credible), N
     (distractors), U (unused). No credible evidence -> no expansion.
+    Options: evidence.negatives="mirror" takes N from the opposite pool (L
+    high, D low); pool.boost weights P by passage-level disagreement.
  5. For every lexical field: score candidate terms from P against N
     (contrastive scorer), pick terms with MMR, build q' = (1-a g) q + a g e,
     and search the full index with q'.
@@ -22,7 +24,7 @@ for analysis and for the cost/latency columns.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Callable
 
 import numpy as np
@@ -30,7 +32,7 @@ import numpy as np
 from dgqe.context import SearchContext
 from dgqe.feedback.rocchio import rocchio_vector
 from dgqe.feedback.term_stats import interpolate
-from dgqe.method.disagreement import GateConfig, PoolConfig, build_pool, disagreement, gate_factor
+from dgqe.method.disagreement import GateConfig, PoolConfig, build_pool, disagreement, doc_disagreement, gate_factor
 from dgqe.method.evidence import Evidence, EvidenceConfig, partition
 from dgqe.method.selection import SelectionConfig, mmr_select
 from dgqe.method.term_scoring import TermScoringConfig, candidate_terms, score_terms
@@ -77,7 +79,8 @@ class DGQE:
         self.candidate_provider = candidate_provider
 
     # ------------------------------------------------------------ evidence
-    def _judge(self, qid: str, pool: list[str], hybrid: Ranking) -> tuple[Evidence, int]:
+    def _judge(self, qid: str, pool: list[str], hybrid: Ranking,
+               negatives_only: bool = False) -> tuple[Evidence, int]:
         cfg = self.cfg.evidence
         if not pool:
             return Evidence(), 0
@@ -89,7 +92,7 @@ class DGQE:
             top = ranked_ids(hybrid, 1)
             anchor = float(self.ctx.ce_logits(qid, top)[0])
             extra = 1
-        return partition(pool, logits, cfg, anchor), len(pool) + extra
+        return partition(pool, logits, cfg, anchor, negatives_only), len(pool) + extra
 
     # ------------------------------------------------------- lexical side
     def _expand_field(self, field_idx: int, qid: str, ev: Evidence, strength: float,
@@ -139,6 +142,17 @@ class DGQE:
             # 3. pool   4. judge
             pool = build_pool(cfg.pool, lexical, dense, hybrid, direction="dense_to_lexical")
             ev, pairs = self._judge(qid, pool, hybrid)
+            if cfg.evidence.negatives == "mirror":
+                mirror = build_pool(replace(cfg.pool, source="disagreement"), lexical, dense, hybrid,
+                                    direction="lexical_to_dense")
+                mirror_ev, extra = self._judge(qid, mirror, hybrid, negatives_only=True)
+                ev.negative, pairs = mirror_ev.negative, pairs + extra
+            elif cfg.evidence.negatives != "pool":
+                raise ValueError(f"unknown negatives source {cfg.evidence.negatives!r}")
+            if cfg.pool.boost > 0 and ev.positive:
+                u = doc_disagreement(ev.positive, dense, lexical, ctx.depth)
+                w = [a * (1.0 + cfg.pool.boost * b) for a, b in zip(ev.weights, u)]
+                ev.weights = [x / sum(w) for x in w]
             diag.update(pool=len(pool), pos=len(ev.positive), neg=len(ev.negative),
                         unc=len(ev.uncertain), ce_pairs=pairs)
             # 5. expand every lexical field   6. fuse

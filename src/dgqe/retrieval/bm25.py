@@ -27,6 +27,7 @@ class BM25Index:
         self.doc_ids: list[str] = []
         self.vocab: dict[str, int] = {}
         self.inv_vocab: list[str] = []
+        self._doc_terms: dict[int, dict[str, float]] = {}
 
     @property
     def name(self) -> str:
@@ -92,8 +93,13 @@ class BM25Index:
 
     # ------------------------------------------------------ feedback helpers
     def doc_term_counts(self, doc_idx: int) -> dict[str, float]:
-        row = self.tf.getrow(doc_idx)
-        return {self.inv_vocab[j]: float(c) for j, c in zip(row.indices, row.data)}
+        counts = self._doc_terms.get(doc_idx)
+        if counts is None:
+            a, b = self.tf.indptr[doc_idx], self.tf.indptr[doc_idx + 1]
+            counts = {self.inv_vocab[j]: float(c)
+                      for j, c in zip(self.tf.indices[a:b], self.tf.data[a:b])}
+            self._doc_terms[doc_idx] = counts              # shared: callers must not modify it
+        return counts
 
     def collection_prob(self, term: str) -> float:
         j = self.vocab.get(term)

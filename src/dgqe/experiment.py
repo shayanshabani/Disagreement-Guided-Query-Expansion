@@ -5,12 +5,13 @@
 
 Latency note: first-stage retrieval is computed once for all queries and
 timed separately; each system's time is what it adds on top. Cross-encoder
-scores are cached across systems, so *ce_pairs* (pairs a system needs) is the
+scores are cached across systems (and on disk across runs), so *ce_pairs* (pairs a system needs) is the
 fair cost measure, not wall-clock alone.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
@@ -44,6 +45,15 @@ def load_config(path: str | Path) -> dict:
     return cfg
 
 
+def ce_cache_file(cfg: dict, ds) -> Path:
+    """Cache file for cross-encoder logits: one per collection text, judge and max_length."""
+    cc = cfg["cross_encoder"]
+    digest = hashlib.md5("|".join([cc["model"], str(cc.get("max_length", 384)), str(len(ds.doc_ids)),
+                                   ds.doc_texts[0][:300], ds.doc_texts[-1][:300]])
+                         .encode()).hexdigest()[:12]
+    return Path(cfg.get("cache_dir", "cache")) / f"ce_{ds.name}_{digest}.json"
+
+
 def build_context(cfg: dict, required: set[str] | None = None) -> SearchContext:
     """Build only the resources the selected systems need."""
     required = required if required is not None else {"dense", "cross_encoder", "generator"}
@@ -69,7 +79,8 @@ def build_context(cfg: dict, required: set[str] | None = None) -> SearchContext:
                  len(fields[-1].vocab))
 
     ctx = SearchContext(dataset=ds, fields=fields, fuse_ids=fuse_ids, depth=cfg.get("depth", 1000),
-                        rrf_k=cfg.get("rrf_k", 60))
+                        rrf_k=cfg.get("rrf_k", 60),
+                        ce_cache_path=ce_cache_file(cfg, ds) if cfg.get("cross_encoder") else None)
     cache_dir = cfg.get("cache_dir", "cache")
     if "dense" in required and cfg.get("dense"):
         from dgqe.retrieval.dense import DenseRetriever
@@ -126,6 +137,7 @@ def run_experiment(cfg: dict, only: list[str] | None = None) -> dict:
             if diag:
                 diags.append({"qid": qid, **diag})
         ms = 1000 * (time.perf_counter() - t0) / max(1, len(run))
+        ctx.save_ce_cache()
         runs[name] = run
         per_query[name] = evaluate(run, ctx.dataset.qrels, metrics)
         summary[name] = {m: round(mean(v), 4) for m, v in per_query[name].items()}

@@ -3,7 +3,9 @@ unused uncertain middle U, from cross-encoder logits.
 
 Cross-encoder scores are not calibrated across queries, so besides absolute
 probability thresholds we offer an *anchor* mode: thresholds are relative to
-the logit of the query's top hybrid-ranked passage (one extra CE call).
+the logit of the query's top hybrid-ranked passage (one extra CE call). The
+*soft* mode has no cut-off for P: every pooled passage is feedback and the judge
+only sets its weight (softmax of the logits at `temperature`).
 """
 
 from __future__ import annotations
@@ -16,12 +18,14 @@ import numpy as np
 @dataclass
 class EvidenceConfig:
     judge: str = "cross_encoder"   # cross_encoder | none (accept the whole pool, uniform weights)
-    mode: str = "absolute"         # absolute | anchor
+    mode: str = "absolute"         # absolute | anchor | soft (keep the whole pool, weighted by the judge)
     tau_pos: float = 0.5           # absolute: P if sigmoid(logit) >= tau_pos
     tau_neg: float = 0.1           # absolute: N if sigmoid(logit) <= tau_neg
     delta_pos: float = 1.0         # anchor: P if logit >= anchor - delta_pos
     delta_neg: float = 4.0         # anchor: N if logit <= anchor - delta_neg
     temperature: float = 1.0       # softmax temperature for P weights
+    negatives: str = "pool"        # pool: rejected pool passages | mirror: rejected passages that
+                                   # BM25 ranks high and the dense retriever does not (its distractors)
 
 
 @dataclass
@@ -39,16 +43,20 @@ def softmax(x: np.ndarray, temperature: float = 1.0) -> np.ndarray:
 
 
 def partition(doc_ids: list[str], logits: np.ndarray | None, cfg: EvidenceConfig,
-              anchor_logit: float | None = None) -> Evidence:
+              anchor_logit: float | None = None, negatives_only: bool = False) -> Evidence:
+    """Split doc_ids into P / N / U. negatives_only=True never fills P; it is used
+    for the mirror pool, whose passages may only serve as distractors."""
     if not doc_ids:
         return Evidence()
     if cfg.judge == "none" or logits is None:
         n = len(doc_ids)
         return Evidence(positive=list(doc_ids), weights=[1.0 / n] * n)
 
-    if cfg.mode == "absolute":
+    if cfg.mode in ("absolute", "soft"):
         probs = 1.0 / (1.0 + np.exp(-logits))
         is_pos, is_neg = probs >= cfg.tau_pos, probs <= cfg.tau_neg
+        if cfg.mode == "soft":
+            is_pos = np.ones(len(doc_ids), dtype=bool)
     elif cfg.mode == "anchor":
         if anchor_logit is None:
             raise ValueError("anchor mode needs anchor_logit")
@@ -56,6 +64,9 @@ def partition(doc_ids: list[str], logits: np.ndarray | None, cfg: EvidenceConfig
         is_neg = logits <= anchor_logit - cfg.delta_neg
     else:
         raise ValueError(f"unknown evidence mode {cfg.mode!r}")
+
+    if negatives_only:
+        is_pos = np.zeros(len(doc_ids), dtype=bool)
 
     ev = Evidence()
     pos_logits = []

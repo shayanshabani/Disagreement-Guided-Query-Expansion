@@ -7,7 +7,9 @@ so comparisons are fair and experiments stay cheap.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
@@ -27,7 +29,17 @@ class SearchContext:
     generator: object | None = None          # Generator (HyDE / query2doc)
     depth: int = 1000
     rrf_k: int = 60
+    ce_cache_path: Path | None = None        # cross-encoder logits kept on disk between runs
     _cache: dict = field(default_factory=dict, repr=False)
+
+    def __post_init__(self) -> None:
+        self._ce_saved = 0
+        if self.ce_cache_path and Path(self.ce_cache_path).exists():
+            stored = json.loads(Path(self.ce_cache_path).read_text(encoding="utf-8"))
+            for qid, docs in stored.items():
+                for d, s in docs.items():
+                    self._cache[("ce", qid, d)] = s
+                    self._ce_saved += 1
 
     # ----------------------------------------------------------- utilities
     def doc_text(self, doc_id: str) -> str:
@@ -86,6 +98,25 @@ class SearchContext:
             for d, s in zip(missing, scores):
                 self._cache[("ce", qid, d)] = float(s)
         return np.array([self._cache[("ce", qid, d)] for d in doc_ids], dtype=np.float32)
+
+    def save_ce_cache(self) -> None:
+        """Write the cross-encoder logits to ce_cache_path (if set and changed)."""
+        if not self.ce_cache_path:
+            return
+        out: dict[str, dict[str, float]] = {}
+        n = 0
+        for key, s in self._cache.items():
+            if key[0] == "ce":
+                out.setdefault(key[1], {})[key[2]] = s
+                n += 1
+        if n == self._ce_saved:
+            return
+        path = Path(self.ce_cache_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")                       # never leave a half-written cache
+        tmp.write_text(json.dumps(out), encoding="utf-8")
+        tmp.replace(path)
+        self._ce_saved = n
 
     def doc_vectors(self, doc_ids: list[str]) -> np.ndarray:
         idx = [self.dataset.doc_index(d) for d in doc_ids]

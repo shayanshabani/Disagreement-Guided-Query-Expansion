@@ -1,0 +1,60 @@
+# Expansion study, English, TEST split. All settings were fixed on the dev split
+# (configs/nfcorpus_dev_expansion.yaml) before this file was first run.
+# NFCorpus: lay-language queries (about 3 words) against medical abstracts, about
+# 35 relevant documents per query, so there is a real vocabulary gap to close.
+experiment: nfcorpus_test_expansion
+output_dir: runs/nfcorpus_test_expansion
+cache_dir: cache
+
+dataset:
+  path: data/nfcorpus          # python scripts/download_beir.py nfcorpus
+  split: test
+  language: en
+  max_queries: null
+  seed: 13
+
+lexical_fields:
+  - {kind: snowball, stemmer: english}        # standard stemmed BM25
+  - {kind: surface, fuse: false}
+  - {kind: prefix, n: 5, fuse: false}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 32
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, recall@100, recall@1000, map]
+test_metrics: [ndcg@10, recall@100, map]
+references: [bm25, rm3, dense_prf, dgqe_soft, hybrid_rrf]
+# planned comparisons; other rows are ablations and report raw p only
+holm_family: [bm25, rm3, dense_prf, dgqe_soft, hybrid_rrf, rm3_hybrid, dense_prf_hybrid, dgqe_soft_hybrid]
+n_resamples: 10000
+systems:
+  # --- retrieval references
+  - {name: bm25, type: lexical_rrf}
+  - {name: dense, type: dense}
+  - {name: hybrid_rrf, type: hybrid_rrf}
+  # --- expansion methods, BM25 output only: this isolates the effect of the expansion
+  - {name: rm3, type: rm3, fb_docs: 10, fb_terms: 20, orig_weight: 0.5}
+  - {name: dense_prf, type: dgqe, pool: {source: dense_topk, max_size: 5}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: dgqe_report, type: dgqe, output: lexical}                # settings of the report: disagreement pool, tau_pos 0.5
+  - {name: dgqe_soft, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- ablations of dgqe_soft
+  - {name: soft_hard_judge, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: absolute, tau_pos: 0.5, tau_neg: 0.1}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: soft_no_judge, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: soft_pool_disagreement, type: dgqe, pool: {source: disagreement, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: soft_pool_agreement, type: dgqe, pool: {source: agreement, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: soft_pool_lexical_topk, type: dgqe, pool: {source: lexical_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: soft_mirror_negatives, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0, negatives: mirror, tau_neg: 0.1}, terms: {lam: 0.5}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  # --- the same expansions fused with the dense run
+  - {name: rm3_hybrid, type: rm3, fb_docs: 10, fb_terms: 20, orig_weight: 0.5, hybrid: true}
+  - {name: dense_prf_hybrid, type: dgqe, pool: {source: dense_topk, max_size: 5}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}
+  - {name: dgqe_soft_hybrid, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}

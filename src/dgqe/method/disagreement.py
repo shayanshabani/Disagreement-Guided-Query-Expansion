@@ -53,6 +53,7 @@ class PoolConfig:
     depth: int = 20                # how deep in the *source* ranking we look
     min_rank_gap: int = 20         # rank_other(d) - rank_source(d) >= gap   (disagreement)
     max_size: int = 10             # at most this many passages go to the judge
+    boost: float = 0.0             # > 0: weight feedback passage d by 1 + boost * doc_disagreement(d)
 
 
 def _gap_pool(primary: Ranking, other: Ranking, cfg: PoolConfig) -> list[str]:
@@ -88,6 +89,23 @@ def build_pool(cfg: PoolConfig, lexical: Ranking, dense: Ranking, hybrid: Rankin
         both = [d for d in ranked_ids(primary, cfg.depth) if other_pos.get(d, math.inf) <= cfg.depth]
         return both[: cfg.max_size]
     raise ValueError(f"unknown pool source {src!r}")
+
+
+def doc_disagreement(doc_ids: list[str], source: Ranking, other: Ranking,
+                     max_rank: int = 1000) -> list[float]:
+    """Passage-level disagreement in [0, 1]: log(rank_other / rank_source) / log(max_rank).
+
+    0 = the other retriever ranks the passage at least as high; 1 = top-ranked
+    by the source and missed by the other (missing counts as rank max_rank).
+    This is the soft version of the disagreement pool: passages on which the
+    retrievers agree stay in the feedback set, but count less.
+    """
+    src, oth = rank_positions(source), rank_positions(other)
+    out = []
+    for d in doc_ids:
+        a, b = min(src.get(d, max_rank), max_rank), min(oth.get(d, max_rank), max_rank)
+        out.append(max(0.0, math.log(b / a) / math.log(max_rank)))
+    return out
 
 
 @dataclass
