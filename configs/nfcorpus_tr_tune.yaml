@@ -1,0 +1,42 @@
+# Turkish expansion study, TUNING split: NFCorpus-TR (selmanbaysan/nfcorpus-tr), the same
+# 500 tune queries as the English study (step 2). Titles are dropped because the
+# translation left them in English. Chosen here, never on held-out:
+#   - the lexical setup the expansion methods run on (by plain BM25 nDCG@10, so the
+#     choice favours no expansion method),
+#   - the RM3 setting (best RM3 nDCG@10 for that setup).
+# DGQE and dense PRF keep the settings frozen on English (step 1-2): a transfer test.
+experiment: nfcorpus_tr_tune
+output_dir: runs/nfcorpus_tr_tune
+cache_dir: cache
+
+dataset:
+  path: data/nfcorpus-tr       # python scripts/prepare_hf_beir.py selmanbaysan/nfcorpus-tr --name nfcorpus-tr
+  split: tune                  # copy qrels/{tune,heldout}.tsv from data/nfcorpus (same ids and qrels)
+  language: tr
+  use_title: false
+  max_queries: null
+  seed: 13
+
+lexical_fields:                # every candidate; the study script picks which are fused
+  - {kind: surface}
+  - {kind: prefix, n: 5, fuse: false}
+  - {kind: snowball, fuse: false}
+  - {kind: zeyrek, mode: stem, fuse: false}
+  - {kind: zeyrek, mode: root, fuse: false}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 32
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, recall@100, recall@1000, map]
+n_resamples: 10000
+systems: []

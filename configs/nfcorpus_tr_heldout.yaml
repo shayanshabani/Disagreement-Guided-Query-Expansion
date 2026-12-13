@@ -1,0 +1,53 @@
+# Turkish expansion study, HELD-OUT split: NFCorpus-TR, the same 1,524 held-out queries
+# as the English step 2. Everything was fixed before this file was first run:
+#   lexical setup F5 + Zeyrek root (best plain BM25 nDCG@10 on tune), RM3 5/40/0.5
+#   (best RM3 on tune for that setup), DGQE / dense PRF frozen from English (no tuning).
+# Planned: H1 dgqe_soft > rm3;  H2 dgqe_soft > dense_prf;  H3 dgqe_soft (BM25 output)
+#          > hybrid_rrf;  H4 the nDCG@10 gain of dgqe_soft over rm3 is larger in the
+#          third of queries with the highest disagreement than in the lowest third.
+# Secondary (configs/nfcorpus_tr_heldout_surface.yaml): the morphology gain
+#          (F5+root minus surface) is smaller after DGQE expansion than for plain BM25.
+experiment: nfcorpus_tr_heldout
+output_dir: runs/nfcorpus_tr_heldout
+cache_dir: cache
+
+dataset:
+  path: data/nfcorpus-tr
+  split: heldout
+  language: tr
+  use_title: false             # titles of the translation are still English
+  max_queries: null
+  seed: 13
+
+lexical_fields:
+  - {kind: prefix, n: 5}
+  - {kind: zeyrek, mode: root}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 32
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, recall@100, recall@1000, map]
+test_metrics: [ndcg@10, recall@100, map]
+references: [bm25, rm3, dense_prf, dgqe_soft, hybrid_rrf]
+holm_family: [bm25, rm3, dense_prf, dgqe_soft, hybrid_rrf, rm3_hybrid, dense_prf_hybrid, dgqe_soft_hybrid]
+n_resamples: 10000
+systems:
+  - {name: bm25, type: lexical_rrf}
+  - {name: dense, type: dense}
+  - {name: hybrid_rrf, type: hybrid_rrf}
+  - {name: rm3, type: rm3, fb_docs: 5, fb_terms: 40, orig_weight: 0.5}
+  - {name: dense_prf, type: dgqe, pool: {source: dense_topk, max_size: 5}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: dgqe_soft, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: rm3_hybrid, type: rm3, fb_docs: 5, fb_terms: 40, orig_weight: 0.5, hybrid: true}
+  - {name: dense_prf_hybrid, type: dgqe, pool: {source: dense_topk, max_size: 5}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}
+  - {name: dgqe_soft_hybrid, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}

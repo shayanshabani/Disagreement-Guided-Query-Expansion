@@ -93,6 +93,11 @@ feedback. How to state it correctly:
 - It was found on dev, seen again on tune, **not significant on the 323 test queries**
   of step 1 (+0.011, p = 0.53, for DGQE soft), and confirmed here. Report all four.
 
+**Update (step 3):** the effect did not replicate as significant on English without
+titles (+0.012, p = 0.16) or on Turkish (+0.008, p = 0.34), on the same 1,524 queries.
+The direction holds every time, so the fair claim is a weak, consistent trend; see
+`progress/step3_turkish_nfcorpus/README.md`.
+
 ## The disagreement pool
 
 | feedback passages (soft weights) | nDCG@10 | R@100 |

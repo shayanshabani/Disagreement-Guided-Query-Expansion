@@ -1,0 +1,46 @@
+# Secondary Turkish held-out run: same as nfcorpus_tr_heldout.yaml but BM25 on the
+# surface form only (no morphology). RM3 5/20/0.5 = best RM3 on tune for surface.
+# Used only to test whether DGQE shrinks the morphology gain (see the main config).
+experiment: nfcorpus_tr_heldout_surface
+output_dir: runs/nfcorpus_tr_heldout_surface
+cache_dir: cache
+
+dataset:
+  path: data/nfcorpus-tr
+  split: heldout
+  language: tr
+  use_title: false             # titles of the translation are still English
+  max_queries: null
+  seed: 13
+
+lexical_fields:
+  - {kind: surface}
+
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: "query: "
+  doc_prefix: "passage: "
+  batch_size: 32
+  max_seq_length: 256
+
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+
+depth: 1000
+rrf_k: 60
+metrics: [ndcg@10, recall@100, recall@1000, map]
+test_metrics: [ndcg@10, recall@100, map]
+references: [bm25, rm3, dense_prf, dgqe_soft, hybrid_rrf]
+holm_family: [bm25, rm3, dense_prf, dgqe_soft, hybrid_rrf, rm3_hybrid, dense_prf_hybrid, dgqe_soft_hybrid]
+n_resamples: 10000
+systems:
+  - {name: bm25, type: lexical_rrf}
+  - {name: dense, type: dense}
+  - {name: hybrid_rrf, type: hybrid_rrf}
+  - {name: rm3, type: rm3, fb_docs: 5, fb_terms: 20, orig_weight: 0.5}
+  - {name: dense_prf, type: dgqe, pool: {source: dense_topk, max_size: 5}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: dgqe_soft, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: lexical}
+  - {name: rm3_hybrid, type: rm3, fb_docs: 5, fb_terms: 20, orig_weight: 0.5, hybrid: true}
+  - {name: dense_prf_hybrid, type: dgqe, pool: {source: dense_topk, max_size: 5}, evidence: {judge: none}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}
+  - {name: dgqe_soft_hybrid, type: dgqe, pool: {source: dense_topk, max_size: 10}, evidence: {mode: soft, temperature: 3.0}, terms: {lam: 0.0}, selection: {n_terms: 20, mu: 0.7}, alpha: 0.5, output: hybrid}
