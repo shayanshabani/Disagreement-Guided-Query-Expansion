@@ -53,5 +53,8 @@ def test_turkish_morphology_normalizers():
         ["kitap", "gözlükçü", "yazı", "feodosia", "1924"]
     zr = build_analyzer("zeyrek", language="tr", mode="root", cache_dir=None)
     assert zr.analyze("gözlükçüler") == ["gözlük"] or zr.analyze("gözlükçüler") == ["göz"]
+    assert zr.analyze("yemekler") == ["ye"]                         # known flaw of "root"
+    zp = build_analyzer("zeyrek", language="tr", mode="root_pos", cache_dir=None)
+    assert zp.analyze("yemekler ekmek geliyor") == ["yemek", "ekmek", "gel"]
     sb = build_analyzer("snowball", language="tr")
     assert sb.analyze("burslarımızdan") == ["burs"]

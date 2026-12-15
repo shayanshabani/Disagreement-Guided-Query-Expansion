@@ -4,8 +4,12 @@
   (a Python port of Zemberek; Akın & Akın 2007, Bulat 2022).
     mode="stem": strip inflectional suffixes only, keep derivational ones
                  ("gözlükçü" stays "gözlükçü", "kitaplarımızdan" -> "kitap").
-    mode="root": dictionary root of the analysis ("gözlükçü" -> "gözlük"/"göz",
-                 verbs as infinitives "gelmek").
+    mode="root": dictionary root of the analysis ("gözlükçü" -> "gözlük"/"göz"),
+                 with -mak/-mek cut from every lemma ("gelmek" -> "gel"). This also
+                 cuts nouns that end in -mak/-mek ("yemekler" -> "ye", "ekmek" -> "ek").
+                 Kept as it is because all reported Turkish results used it.
+    mode="root_pos": the same, but -mak/-mek is cut only from verb lemmas
+                 ("yemekler" -> "yemek", "geliyor" -> "gel"). Corrected version.
   Words are analysed without context, so ambiguity is resolved by rules:
   (1) if the word itself is a candidate it is uninflected -> keep it;
   (2) otherwise the candidate shared by most analyses; (3) ties -> the shorter.
@@ -61,8 +65,8 @@ class _CachedNormalizer:
 
 class ZeyrekNormalizer(_CachedNormalizer):
     def __init__(self, mode: str = "stem", cache_dir: str | Path | None = "cache"):
-        if mode not in ("stem", "root"):
-            raise ValueError("mode must be 'stem' or 'root'")
+        if mode not in ("stem", "root", "root_pos"):
+            raise ValueError("mode must be 'stem', 'root' or 'root_pos'")
         self.mode = mode
         self.name = f"zeyrek_{mode}"
         import zeyrek  # imported lazily: loading the lexicon takes a few seconds
@@ -74,6 +78,11 @@ class ZeyrekNormalizer(_CachedNormalizer):
         if self.mode == "root":
             cands = [a.dict_item.lemma for a in self._an._parse(token)]
             cands = [c[:-3] if c.endswith(("mek", "mak")) and len(c) > 4 else c for c in cands]
+        elif self.mode == "root_pos":
+            cands = []
+            for a in self._an._parse(token):
+                c, verb = a.dict_item.lemma, str(a.dict_item.primary_pos).endswith("Verb")
+                cands.append(c[:-3] if verb and c.endswith(("mek", "mak")) and len(c) > 4 else c)
         else:
             cands = [stems[-1] for stems in self._an.derived_lemmas(token) if stems]
         return [lowercase(c, "tr") for c in cands]

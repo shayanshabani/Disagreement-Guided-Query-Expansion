@@ -1,4 +1,4 @@
-# Dev split (SciFact-TR train qrels, 810 queries): DGQE settings, with the
+# Dev split (SciFact-TR train qrels, 809 queries): DGQE settings, with the
 # lexical ranking L = RRF(F5, Zeyrek root) chosen in scifact_tr_dev_fields.
 experiment: scifact_tr_dev_dgqe
 output_dir: runs/scifact_tr_dev_dgqe

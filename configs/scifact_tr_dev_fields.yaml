@@ -1,4 +1,4 @@
-# Dev split (SciFact-TR train qrels, 810 queries): which lexical fields to fuse
+# Dev split (SciFact-TR train qrels, 809 queries): which lexical fields to fuse
 # into the lexical ranking L. Test queries are not used.
 experiment: scifact_tr_dev_fields
 output_dir: runs/scifact_tr_dev_fields

@@ -26,11 +26,15 @@ def main() -> None:
     for name, s in res["summary"].items():
         cells = [name.replace("_", r"\_")]
         for key, _ in COLS:
-            v = s.get(key, "")
-            cells.append(f"{v:.3f}" if key not in ("ce_pairs_per_query", "ms_per_query") else f"{v:g}")
+            v = s.get(key)
+            if v is None:
+                cells.append("--")
+            else:
+                cells.append(f"{v:.3f}" if key not in ("ce_pairs_per_query", "ms_per_query") else f"{v:g}")
         r = comp.get(name)
         cells.append(f"{r['RI']:+.2f}" if r else "--")
-        cells.append(f"{r['p_holm']:.2f}" if r else "--")
+        p = r.get("p_holm") if r else None     # None: system outside the Holm family
+        cells.append("--" if p is None else "$<$.001" if p < 0.001 else f"{p:.3f}")
         lines.append(" & ".join(cells) + r" \\")
     Path(args.out).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {args.out} ({len(lines)} rows)")
