@@ -1,0 +1,54 @@
+# GPU step, robustness check, TUNING split (NFCorpus-TR, 500 tune queries).
+# Same as nfcorpus_tr_gpu_tune.yaml, but the Turkish pseudo-documents come from
+# colab/dgqe_gpu_tr_regen.ipynb: Qwen2.5-14B-Instruct-AWQ, "write only in Turkish" system
+# message, 256 new tokens, first 8 of 10 samples without CJK. Nothing is chosen here
+# (HyDE and query2doc keep their published settings); the run is for reference only.
+experiment: nfcorpus_tr_gpu14b_tune
+output_dir: runs/nfcorpus_tr_gpu14b_tune
+cache_dir: cache
+dataset:
+  path: data/nfcorpus-tr
+  split: tune
+  language: tr
+  use_title: false
+  max_queries: null
+  seed: 13
+lexical_fields:
+- kind: prefix
+  n: 5
+- kind: zeyrek
+  mode: root
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: 'query: '
+  doc_prefix: 'passage: '
+  batch_size: 32
+  max_seq_length: 256
+depth: 1000
+rrf_k: 60
+metrics:
+- ndcg@10
+- recall@100
+- recall@1000
+- map
+n_resamples: 10000
+systems:
+- name: bm25
+  type: lexical_rrf
+- name: dense
+  type: dense
+- name: rm3
+  type: rm3
+  fb_docs: 5
+  fb_terms: 40
+  orig_weight: 0.5
+- name: query2doc
+  type: query2doc
+  repeat: 5
+  n_docs: 1
+- name: hyde
+  type: hyde
+  n_docs: 8
+generator:
+  file: colab/outputs/pseudo_docs_tr_qwen14b.jsonl
+  model: Qwen2.5-14B-Instruct-AWQ

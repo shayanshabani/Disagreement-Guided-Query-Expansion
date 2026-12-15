@@ -1,0 +1,58 @@
+# GPU step, robustness check, HELD-OUT split (NFCorpus-TR, 1,524 queries), run once.
+# Pseudo-documents: Qwen2.5-14B-Instruct-AWQ with a Turkish-only system message (see
+# colab/dgqe_gpu_tr_regen.ipynb); 0% CJK in the kept texts vs 14.7% for the 7B run.
+# Written and hashed before the matching tune run was looked at; nothing was tuned.
+# Planned (two-sided paired tests, Holm over R1-R4 per metric, scripts/compare_runs.py):
+#   R1 query2doc-14B vs query2doc-7B (runs/nfcorpus_tr_gpu_heldout): do better Turkish texts help?
+#   R2 HyDE-14B vs HyDE-7B (runs/nfcorpus_tr_gpu_heldout)
+#   R3 DGQE-mMiniLM (runs/nfcorpus_tr_heldout:dgqe_soft) vs query2doc-14B   (G1 robustness)
+#   R4 DGQE-mMiniLM (runs/nfcorpus_tr_heldout:dgqe_soft) vs HyDE-14B        (G3 robustness)
+experiment: nfcorpus_tr_gpu14b_heldout
+output_dir: runs/nfcorpus_tr_gpu14b_heldout
+cache_dir: cache
+dataset:
+  path: data/nfcorpus-tr
+  split: heldout
+  language: tr
+  use_title: false
+  max_queries: null
+  seed: 13
+lexical_fields:
+- kind: prefix
+  n: 5
+- kind: zeyrek
+  mode: root
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: 'query: '
+  doc_prefix: 'passage: '
+  batch_size: 32
+  max_seq_length: 256
+depth: 1000
+rrf_k: 60
+metrics:
+- ndcg@10
+- recall@100
+- recall@1000
+- map
+n_resamples: 10000
+systems:
+- name: bm25
+  type: lexical_rrf
+- name: dense
+  type: dense
+- name: rm3
+  type: rm3
+  fb_docs: 5
+  fb_terms: 40
+  orig_weight: 0.5
+- name: query2doc
+  type: query2doc
+  repeat: 5
+  n_docs: 1
+- name: hyde
+  type: hyde
+  n_docs: 8
+generator:
+  file: colab/outputs/pseudo_docs_tr_qwen14b.jsonl
+  model: Qwen2.5-14B-Instruct-AWQ

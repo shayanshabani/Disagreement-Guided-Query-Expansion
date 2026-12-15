@@ -11,6 +11,10 @@ __pycache__/
 /cache/
 /runs/
 
+# Colab inputs are rebuilt by scripts/export_colab_inputs.py
+/colab/inputs/
+/colab/dgqe_inputs.zip
+
 # LaTeX build files
 report/*.aux
 report/*.log

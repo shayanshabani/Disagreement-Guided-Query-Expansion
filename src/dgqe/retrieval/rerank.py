@@ -39,6 +39,30 @@ class CrossEncoderScorer:
         return 1.0 / (1.0 + np.exp(-self.logits(query, passages)))
 
 
+class PrecomputedScorer:
+    """Stand-in judge for scores computed elsewhere (``cross_encoder.precomputed``).
+
+    Every needed score must already be in the context's cross-encoder cache
+    (``scripts/import_colab_outputs.py`` writes it); asking for any other pair is
+    an error instead of a silent CPU run of a large model.
+    """
+
+    def __init__(self, model_name: str, cache_path=None):
+        self.model_name = model_name
+        self.cache_path = cache_path
+        self.pairs_scored = 0
+
+    @property
+    def name(self) -> str:
+        return f"ce[{self.model_name.split('/')[-1]}, precomputed]"
+
+    def logits(self, query: str, passages: list[str]) -> np.ndarray:
+        if not passages:
+            return np.empty(0, dtype=np.float32)
+        raise RuntimeError(f"{len(passages)} pair(s) have no precomputed {self.model_name} score "
+                           f"in {self.cache_path}; export them for Colab and import the scores")
+
+
 def apply_rerank(ranking: Ranking, head: list[str], scores: np.ndarray) -> Ranking:
     """Replace the scores of `head` (the reranked top) with `scores`; every
     other document keeps its original order strictly below the head."""

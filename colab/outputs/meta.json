@@ -1,0 +1,33 @@
+{
+ "rerank|tr|BAAI/bge-reranker-v2-m3": {
+  "pairs": 20240,
+  "seconds": 178.4,
+  "gpu": "NVIDIA L4"
+ },
+ "rerank|en_notitle|BAAI/bge-reranker-v2-m3": {
+  "pairs": 20240,
+  "seconds": 178.4,
+  "gpu": "NVIDIA L4"
+ },
+ "rerank|tr|cross-encoder/mmarco-mMiniLMv2-L12-H384-v1": {
+  "pairs": 1000,
+  "seconds": 0.9,
+  "gpu": "NVIDIA L4"
+ },
+ "rerank|en_notitle|cross-encoder/mmarco-mMiniLMv2-L12-H384-v1": {
+  "pairs": 1000,
+  "seconds": 0.9,
+  "gpu": "NVIDIA L4"
+ },
+ "generate": {
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "prompts": 4022,
+  "generated_now": 4022,
+  "n": 8,
+  "temperature": 0.7,
+  "max_new_tokens": 128,
+  "vllm": true,
+  "seconds": 2636.5,
+  "gpu": "NVIDIA L4"
+ }
+}

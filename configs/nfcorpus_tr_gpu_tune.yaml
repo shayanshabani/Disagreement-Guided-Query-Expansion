@@ -1,0 +1,133 @@
+# GPU step, TUNING split (NFCorpus-TR, 500 tune queries).
+# Needs the Colab outputs (colab/dgqe_gpu.ipynb, then scripts/import_colab_outputs.py).
+# Chosen here: only the softmax temperature of the bge-reranker-v2-m3 judge (its logits
+# have another scale than mMiniLM's). HyDE (8 pseudo-documents, Gao et al. 2023) and
+# query2doc (query x5 + 1 pseudo-document, Wang et al. 2023) keep their published settings.
+experiment: nfcorpus_tr_gpu_tune
+output_dir: runs/nfcorpus_tr_gpu_tune
+cache_dir: cache
+dataset:
+  path: data/nfcorpus-tr
+  split: tune
+  language: tr
+  use_title: false
+  max_queries: null
+  seed: 13
+lexical_fields:
+- kind: prefix
+  n: 5
+- kind: zeyrek
+  mode: root
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: 'query: '
+  doc_prefix: 'passage: '
+  batch_size: 32
+  max_seq_length: 256
+cross_encoder:
+  model: BAAI/bge-reranker-v2-m3
+  max_length: 512
+  precomputed: true
+depth: 1000
+rrf_k: 60
+metrics:
+- ndcg@10
+- recall@100
+- recall@1000
+- map
+n_resamples: 10000
+systems:
+- name: bm25
+  type: lexical_rrf
+- name: dense
+  type: dense
+- name: rm3
+  type: rm3
+  fb_docs: 5
+  fb_terms: 40
+  orig_weight: 0.5
+- name: dgqe_bge_T0.5
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 0.5
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: dgqe_bge_T1
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 1.0
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: dgqe_bge_T2
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 2.0
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: dgqe_bge_T3
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 3.0
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: dgqe_bge_T5
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 5.0
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: query2doc
+  type: query2doc
+  repeat: 5
+  n_docs: 1
+- name: hyde
+  type: hyde
+  n_docs: 8
+generator:
+  file: colab/outputs/pseudo_docs.jsonl
+  model: Qwen2.5-7B-Instruct

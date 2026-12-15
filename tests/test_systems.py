@@ -1,5 +1,6 @@
 """Every registered system runs end to end on the toy context."""
 
+import pytest
 import yaml
 
 from dgqe.analysis import oracle_buckets
@@ -55,3 +56,39 @@ def test_unfused_fields_are_searchable_but_not_fused(ctx):
     assert run == ctx.field_ranking("q1", 1)
     both, _ = build_system({"type": "lexical_rrf", "fields": ["surface", "prefix5"]}, ctx)("q1")
     assert set(both) == set(ctx.field_ranking("q1", 0)) | set(ctx.field_ranking("q1", 1))
+
+
+def test_file_generator_replays_colab_outputs(ctx, tmp_path):
+    import json
+
+    from dgqe.generation.base import PROMPTS
+    from dgqe.generation.file_generator import FileGenerator
+
+    path = tmp_path / "pseudo_docs.jsonl"
+    with path.open("w", encoding="utf-8") as fh:
+        for q, text in ctx.dataset.queries.items():
+            p = PROMPTS["en"]["passage"].format(q=text)
+            fh.write(json.dumps({"prompt": p, "outputs": [f"{text} one", f"{text} two"]}) + "\n")
+    gen = FileGenerator(path)
+    p = PROMPTS["en"]["passage"].format(q=next(iter(ctx.dataset.queries.values())))
+    assert gen.generate([p, p])[1].endswith("two")
+    with pytest.raises(IndexError):
+        gen.generate([p] * 3)
+    ctx.generator = gen
+    for spec in ({"type": "query2doc", "repeat": 5}, {"type": "hyde", "n_docs": 2}):
+        ranking, _ = build_system(spec, ctx)("q1")
+        assert ranking
+
+
+def test_precomputed_judge_only_reads_the_cache(ctx):
+    from dgqe.retrieval.rerank import PrecomputedScorer
+
+    ctx.cross_encoder = PrecomputedScorer("some/judge")
+    for k in [k for k in ctx._cache if k[0] == "ce"]:
+        del ctx._cache[k]
+    docs = ctx.dataset.doc_ids[:2]
+    with pytest.raises(RuntimeError):
+        ctx.ce_logits("q1", docs)
+    for d in docs:
+        ctx._cache[("ce", "q1", d)] = 1.5
+    assert list(ctx.ce_logits("q1", docs)) == [1.5, 1.5]

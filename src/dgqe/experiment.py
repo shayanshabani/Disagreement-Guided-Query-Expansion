@@ -89,15 +89,23 @@ def build_context(cfg: dict, required: set[str] | None = None) -> SearchContext:
         ctx.dense = DenseRetriever(dc.pop("model"), cache_dir=cache_dir, **dc)
         ctx.dense.index(ds.doc_ids, ds.doc_texts, cache_key=ds.name)
     if "cross_encoder" in required and cfg.get("cross_encoder"):
-        from dgqe.retrieval.rerank import CrossEncoderScorer
+        from dgqe.retrieval.rerank import CrossEncoderScorer, PrecomputedScorer
 
         cc = dict(cfg["cross_encoder"])
-        ctx.cross_encoder = CrossEncoderScorer(cc.pop("model"), **cc)
+        if cc.pop("precomputed", False):       # scores come only from the cache (Colab)
+            ctx.cross_encoder = PrecomputedScorer(cc["model"], ctx.ce_cache_path)
+        else:
+            ctx.cross_encoder = CrossEncoderScorer(cc.pop("model"), **cc)
     if "generator" in required and cfg.get("generator"):
-        from dgqe.generation.hf_causal import HFCausalGenerator
-
         gc = dict(cfg["generator"])
-        ctx.generator = HFCausalGenerator(gc.pop("model"), **gc)
+        if "file" in gc:                       # texts generated elsewhere (Colab)
+            from dgqe.generation.file_generator import FileGenerator
+
+            ctx.generator = FileGenerator(gc.pop("file"), name=gc.get("model"))
+        else:
+            from dgqe.generation.hf_causal import HFCausalGenerator
+
+            ctx.generator = HFCausalGenerator(gc.pop("model"), **gc)
     return ctx
 
 

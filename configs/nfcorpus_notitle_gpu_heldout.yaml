@@ -1,0 +1,94 @@
+# GPU step, HELD-OUT split (English NFCorpus without titles, 1,524 queries), run once.
+# Fixed on tune: bge judge temperature 3.0 (best DGQE nDCG@10 for both languages, the same
+# value as for mMiniLM). HyDE (8 pseudo-docs) and query2doc (x5 + 1 pseudo-doc) as published.
+# Pseudo-documents: Qwen2.5-7B-Instruct, first Colab run.
+# Planned (two-sided paired tests, Holm over the systems below plus dgqe_soft of runs/nfcorpus_heldout_notitle):
+#   G1 DGQE (mMiniLM, runs/nfcorpus_heldout_notitle) vs query2doc, both BM25 output
+#   G2 DGQE with bge-reranker-v2-m3 vs DGQE with mMiniLM (same queries, same pools)
+#   G3 DGQE vs HyDE (dense output)
+#   Cost: judge pairs vs LLM generation per query (progress/step4_gpu_colab/meta).
+experiment: nfcorpus_notitle_gpu_heldout
+output_dir: runs/nfcorpus_notitle_gpu_heldout
+cache_dir: cache
+dataset:
+  path: data/nfcorpus
+  split: heldout
+  language: en
+  use_title: false
+  max_queries: null
+  seed: 13
+lexical_fields:
+- kind: snowball
+  stemmer: english
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: 'query: '
+  doc_prefix: 'passage: '
+  batch_size: 32
+  max_seq_length: 256
+cross_encoder:
+  model: BAAI/bge-reranker-v2-m3
+  max_length: 512
+  precomputed: true
+depth: 1000
+rrf_k: 60
+metrics:
+- ndcg@10
+- recall@100
+- recall@1000
+- map
+n_resamples: 10000
+systems:
+- name: bm25
+  type: lexical_rrf
+- name: dense
+  type: dense
+- name: hybrid_rrf
+  type: hybrid_rrf
+- name: rm3
+  type: rm3
+  fb_docs: 5
+  fb_terms: 40
+  orig_weight: 0.5
+- name: dgqe_bge
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 3.0
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: query2doc
+  type: query2doc
+  repeat: 5
+  n_docs: 1
+- name: hyde
+  type: hyde
+  n_docs: 8
+generator:
+  file: colab/outputs/pseudo_docs.jsonl
+  model: Qwen2.5-7B-Instruct
+test_metrics:
+- ndcg@10
+- recall@100
+- map
+references:
+- bm25
+- rm3
+- dgqe_bge
+- query2doc
+- hyde
+holm_family:
+- bm25
+- rm3
+- hybrid_rrf
+- dgqe_bge
+- query2doc
+- hyde
