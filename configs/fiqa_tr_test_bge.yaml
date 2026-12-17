@@ -1,0 +1,133 @@
+# FiQA (finance) test split, Turkish: does DGQE transfer to a second domain? Run once.
+# 57,638 documents, 648 queries, 2.6 relevant documents per query. NOTHING is tuned on FiQA:
+# systems, settings and lexical fields are those of configs/nfcorpus_tr_heldout.yaml (NFCorpus).
+# Judge: bge-reranker-v2-m3; embeddings and judge scores come from a GPU server (server/fiqa).
+# Plan: progress/step7_fiqa/README.md.
+cache_dir: cache
+cross_encoder:
+  model: BAAI/bge-reranker-v2-m3
+  max_length: 512
+  precomputed: true
+dataset:
+  language: tr
+  max_queries: null
+  path: data/fiqa-tr
+  seed: 13
+  split: test
+  use_title: false
+dense:
+  batch_size: 32
+  doc_prefix: 'passage: '
+  max_seq_length: 256
+  model: intfloat/multilingual-e5-base
+  query_prefix: 'query: '
+depth: 1000
+experiment: fiqa_tr_test_bge
+holm_family:
+- bm25
+- rm3
+- dense_prf
+- dgqe_soft
+- hybrid_rrf
+- rm3_hybrid
+- dense_prf_hybrid
+- dgqe_soft_hybrid
+lexical_fields:
+- kind: prefix
+  n: 5
+- kind: zeyrek
+  mode: root
+metrics:
+- ndcg@10
+- recall@100
+- recall@1000
+- map
+n_resamples: 10000
+output_dir: runs/fiqa_tr_test_bge
+references:
+- bm25
+- rm3
+- dense_prf
+- dgqe_soft
+- hybrid_rrf
+rrf_k: 60
+systems:
+- name: bm25
+  type: lexical_rrf
+- name: dense
+  type: dense
+- name: hybrid_rrf
+  type: hybrid_rrf
+- name: rm3
+  type: rm3
+  fb_docs: 5
+  fb_terms: 40
+  orig_weight: 0.5
+- name: dense_prf
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 5
+  evidence:
+    judge: none
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: dgqe_soft
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 3.0
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: rm3_hybrid
+  type: rm3
+  fb_docs: 5
+  fb_terms: 40
+  orig_weight: 0.5
+  hybrid: true
+- name: dense_prf_hybrid
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 5
+  evidence:
+    judge: none
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: hybrid
+- name: dgqe_soft_hybrid
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 3.0
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: hybrid
+test_metrics:
+- ndcg@10
+- recall@100
+- map

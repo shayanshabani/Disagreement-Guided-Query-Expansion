@@ -1,0 +1,94 @@
+# FiQA test split (Turkish), LLM baselines. Run once; nothing tuned on FiQA.
+# HyDE (8 pseudo-docs) and query2doc (x5 + 1 pseudo-doc) as for NFCorpus (configs/nfcorpus_tr_gpu_heldout.yaml).
+# Pseudo-documents: Qwen2.5-7B-Instruct, 8 samples, T=0.7, 128 new tokens, on the GPU server
+# (server/fiqa; Transformers generate, NFCorpus used vLLM). DGQE: mMiniLM judge, frozen settings.
+# Planned (two-sided paired tests, Holm over the systems below):
+#   L1 dgqe_soft vs query2doc (both BM25 output)   L2 dgqe_soft vs hyde
+#   Cost: judge pairs vs LLM generation time per query (outputs/fiqa/meta.json).
+cache_dir: cache
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+  precomputed: true
+dataset:
+  language: tr
+  max_queries: null
+  path: data/fiqa-tr
+  seed: 13
+  split: test
+  use_title: false
+dense:
+  batch_size: 32
+  doc_prefix: 'passage: '
+  max_seq_length: 256
+  model: intfloat/multilingual-e5-base
+  query_prefix: 'query: '
+depth: 1000
+experiment: fiqa_tr_test_llm
+lexical_fields:
+- kind: prefix
+  n: 5
+- kind: zeyrek
+  mode: root
+metrics:
+- ndcg@10
+- recall@100
+- recall@1000
+- map
+n_resamples: 10000
+output_dir: runs/fiqa_tr_test_llm
+rrf_k: 60
+test_metrics:
+- ndcg@10
+- recall@100
+- map
+systems:
+- name: bm25
+  type: lexical_rrf
+- name: dense
+  type: dense
+- name: hybrid_rrf
+  type: hybrid_rrf
+- name: rm3
+  type: rm3
+  fb_docs: 5
+  fb_terms: 40
+  orig_weight: 0.5
+- name: dgqe_soft
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 3.0
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: query2doc
+  type: query2doc
+  repeat: 5
+  n_docs: 1
+- name: hyde
+  type: hyde
+  n_docs: 8
+generator:
+  file: colab/outputs/fiqa/pseudo_docs_fiqa_tr.jsonl
+  model: Qwen2.5-7B-Instruct
+references:
+- bm25
+- rm3
+- dgqe_soft
+- query2doc
+- hyde
+holm_family:
+- bm25
+- rm3
+- hybrid_rrf
+- dgqe_soft
+- query2doc
+- hyde

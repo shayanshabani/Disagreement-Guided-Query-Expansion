@@ -35,3 +35,6 @@ GITHUB_PLAN.md
 
 # Package for the reranking notebook, rebuilt by scripts/export_rerank_inputs.py
 /colab/send_to_friend/*.zip
+
+# Package for the GPU server, rebuilt by scripts/export_fiqa_inputs.py
+/server/*.zip

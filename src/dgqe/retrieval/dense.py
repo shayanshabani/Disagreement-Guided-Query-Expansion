@@ -27,6 +27,14 @@ def pick_device(preferred: str | None = None) -> str:
     return "cpu"
 
 
+def embedding_cache_file(cache_dir: str | Path, model_name: str, doc_prefix: str, cache_key: str,
+                         doc_ids: list[str], doc_texts: list[str]) -> Path:
+    digest = hashlib.md5("|".join([model_name, doc_prefix, cache_key, str(len(doc_ids)),
+                                   doc_ids[0], doc_ids[-1], doc_texts[0][:300], doc_texts[-1][:300]])
+                         .encode()).hexdigest()[:12]
+    return Path(cache_dir) / f"emb_{cache_key}_{digest}.npy"
+
+
 class DenseRetriever:
     def __init__(self, model_name: str, query_prefix: str = "", doc_prefix: str = "",
                  batch_size: int = 64, max_seq_length: int = 256,
@@ -57,11 +65,8 @@ class DenseRetriever:
         self.doc_ids = list(doc_ids)
         path = None
         if self.cache_dir is not None:
-            digest = hashlib.md5("|".join([self.model_name, self.doc_prefix, cache_key,
-                                           str(len(doc_ids)), doc_ids[0], doc_ids[-1],
-                                           doc_texts[0][:300], doc_texts[-1][:300]])
-                                 .encode()).hexdigest()[:12]
-            path = self.cache_dir / f"emb_{cache_key}_{digest}.npy"
+            path = embedding_cache_file(self.cache_dir, self.model_name, self.doc_prefix,
+                                        cache_key, doc_ids, doc_texts)
             if path.exists():
                 self.doc_emb = np.load(path)
                 return self
