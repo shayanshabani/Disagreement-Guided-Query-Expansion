@@ -32,3 +32,6 @@ GITHUB_PLAN.md
 .DS_Store
 .vscode/
 .idea/
+
+# Package for the reranking notebook, rebuilt by scripts/export_rerank_inputs.py
+/colab/send_to_friend/*.zip
