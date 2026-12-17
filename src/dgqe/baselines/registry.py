@@ -16,6 +16,8 @@ hybrid_rrf      RRF(lexical, dense)                                Cormack et al
 ce_rerank       cross-encoder reranking of a base ranking          Nogueira & Cho 2019
 query2doc       query x5 + LLM pseudo-document, BM25               Wang et al. 2023
 hyde            mean embedding of query + LLM pseudo-documents     Gao et al. 2023
+llm_feedback    query + LLM texts written from retrieved documents  Lei et al. 2024 (CSQE),
+                (texts generated elsewhere, read from a file)      Jagerman et al. 2023 (PRF)
 dgqe            the proposed method (configurable; ablations and the
                 "dense PRF for BM25" baseline of Jedidi & Lin 2026 are DGQE configs)
 """
@@ -54,6 +56,16 @@ def _pseudo_docs(ctx: SearchContext, qid: str, n: int) -> list[str]:
         prompt = PROMPTS.get(ctx.dataset.language, PROMPTS["en"])["passage"]
         return ctx.generator.generate([prompt.format(q=ctx.dataset.queries[qid])] * n)
     return ctx._memo(("pseudo", qid, n), gen)
+
+
+def _read_llm_outputs(path: str) -> dict[tuple[str, str], list[str]]:
+    import json
+
+    out = {}
+    with open(path, encoding="utf-8") as fh:
+        for r in map(json.loads, filter(str.strip, fh)):
+            out[(r["qid"], r["method"])] = [t.strip() for t in r["outputs"]]
+    return out
 
 
 def build_system(spec: dict, ctx: SearchContext) -> System:
@@ -130,6 +142,25 @@ def build_system(spec: dict, ctx: SearchContext) -> System:
             v /= np.linalg.norm(v) or 1.0
             return ctx.dense.search_vector(v, ctx.depth), {}
         return hyde
+
+    if kind == "llm_feedback":
+        from dgqe.generation.feedback_prompts import cot_clean, csqe_sentences
+
+        clean = {"csqe": csqe_sentences, "cot": cot_clean}
+        texts = ctx._memo(("llm_feedback", p["file"]), lambda: _read_llm_outputs(p["file"]))
+        parts, repeat, lower = p["parts"], p.get("repeat", 1), p.get("lowercase", False)
+
+        def llm_feedback(q):
+            exp = []
+            for part in parts:                        # e.g. "keqe", "csqe_bm25:csqe", "cot_prf:cot"
+                method, _, how = part.partition(":")
+                outs = texts[(q, method)]
+                exp += [clean[how](t) if how else t for t in outs]
+            text = "\n".join([ctx.dataset.queries[q]] * repeat + exp)
+            text = text.lower() if lower else text
+            runs = [ctx.fields[i].search(text, ctx.depth) for i in ctx.fused]
+            return _maybe_hybrid(ctx, q, _fuse_fields(ctx, runs), hybrid), {}
+        return llm_feedback
 
     if kind == "dgqe":
         cfg = DGQEConfig.from_dict(p)

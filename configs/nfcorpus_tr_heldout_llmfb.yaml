@@ -1,0 +1,122 @@
+# Step 8: LLM expansion baselines that read retrieved documents, nfcorpus_tr. Run once; nothing tuned.
+# CSQE (Lei et al. 2024; prompts and settings of the authors' code): BM25 top-10, each cut to 128
+#   words; 2 KEQE passages + 2 extraction samples, T=1.0, <=1024 tokens; query x2, lower-cased.
+# csqe_dense (NFCorpus only): the same with DGQE's dense top-10 (same evidence as the judge).
+# keqe: CSQE without the corpus sentences. Q2D/PRF, CoT/PRF (Jagerman et al. 2023): BM25 top-3,
+#   greedy, <=256 tokens (decoding not stated in the paper), query x5.
+# LLM: Qwen2.5-7B-Instruct (vLLM, GPU server, server/llm_fb). DGQE: mMiniLM judge, frozen.
+# Planned: P1 dgqe_soft vs csqe, P2 dgqe_soft vs csqe_dense, P3 dgqe_soft vs q2d_prf,
+#   P4 dgqe_soft vs cot_prf (two-sided paired randomization, Holm over the family below).
+experiment: nfcorpus_tr_heldout_llmfb
+output_dir: runs/nfcorpus_tr_heldout_llmfb
+cache_dir: cache
+dataset:
+  path: data/nfcorpus-tr
+  split: heldout
+  language: tr
+  use_title: false
+  max_queries: null
+  seed: 13
+lexical_fields:
+- kind: prefix
+  n: 5
+- kind: zeyrek
+  mode: root
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: 'query: '
+  doc_prefix: 'passage: '
+  batch_size: 32
+  max_seq_length: 256
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+depth: 1000
+rrf_k: 60
+metrics:
+- ndcg@10
+- recall@100
+- recall@1000
+- map
+test_metrics:
+- ndcg@10
+- recall@100
+- map
+references:
+- bm25
+- rm3
+- dgqe_soft
+- keqe
+holm_family:
+- bm25
+- rm3
+- hybrid_rrf
+- dgqe_soft
+- keqe
+- csqe
+- csqe_dense
+- q2d_prf
+- cot_prf
+n_resamples: 10000
+systems:
+- name: bm25
+  type: lexical_rrf
+- name: dense
+  type: dense
+- name: hybrid_rrf
+  type: hybrid_rrf
+- name: rm3
+  type: rm3
+  fb_docs: 5
+  fb_terms: 40
+  orig_weight: 0.5
+- name: dgqe_soft
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 3.0
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: keqe
+  type: llm_feedback
+  file: colab/outputs/llm_fb/outputs_nfcorpus_tr.jsonl
+  parts:
+  - keqe
+  repeat: 2
+  lowercase: true
+- name: csqe
+  type: llm_feedback
+  file: colab/outputs/llm_fb/outputs_nfcorpus_tr.jsonl
+  parts:
+  - keqe
+  - csqe_bm25:csqe
+  repeat: 2
+  lowercase: true
+- name: csqe_dense
+  type: llm_feedback
+  file: colab/outputs/llm_fb/outputs_nfcorpus_tr.jsonl
+  parts:
+  - keqe
+  - csqe_dense:csqe
+  repeat: 2
+  lowercase: true
+- name: q2d_prf
+  type: llm_feedback
+  file: colab/outputs/llm_fb/outputs_nfcorpus_tr.jsonl
+  parts:
+  - q2d_prf
+  repeat: 5
+- name: cot_prf
+  type: llm_feedback
+  file: colab/outputs/llm_fb/outputs_nfcorpus_tr.jsonl
+  parts:
+  - cot_prf:cot
+  repeat: 5
