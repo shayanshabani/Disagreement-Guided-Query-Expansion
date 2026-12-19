@@ -1,4 +1,4 @@
-"""Figures for the final report (report/main.tex), from the NFCorpus runs of steps 1-4.
+"""Figures for the final report (report/main.tex), from the NFCorpus and FiQA runs of steps 1-8.
 
     python report/figures/make_final_figures.py
 
@@ -53,6 +53,8 @@ MAIN = {  # label -> (run for TR, run for EN without titles, system, family)
     "HyDE (Qwen 7B)": ("nfcorpus_tr_gpu_heldout", "nfcorpus_notitle_gpu_heldout", "hyde", "llm"),
     "query2doc (Qwen 7B)": ("nfcorpus_tr_gpu_heldout", "nfcorpus_notitle_gpu_heldout", "query2doc", "llm"),
     "RM3": ("nfcorpus_tr_gpu_heldout", "nfcorpus_notitle_gpu_heldout", "rm3", "classic"),
+    "CoT/PRF (Qwen 7B)": ("nfcorpus_tr_heldout_llmfb", "nfcorpus_heldout_notitle_llmfb", "cot_prf", "llm"),
+    "CSQE (Qwen 7B)": ("nfcorpus_tr_heldout_llmfb", "nfcorpus_heldout_notitle_llmfb", "csqe", "llm"),
     "Hybrid RRF": ("nfcorpus_tr_gpu_heldout", "nfcorpus_notitle_gpu_heldout", "hybrid_rrf", "classic"),
     "Dense PRF (no judge)": ("nfcorpus_tr_heldout", "nfcorpus_heldout_notitle", "dense_prf", "classic"),
     "DGQE, mMiniLM judge": ("nfcorpus_tr_heldout", "nfcorpus_heldout_notitle", "dgqe_soft", "ours"),
@@ -72,12 +74,13 @@ def main_results() -> dict:
 
 
 SHORT = {"Dense (mE5)": "Dense", "HyDE (Qwen 7B)": "HyDE (7B)", "query2doc (Qwen 7B)": "query2doc (7B)",
+         "CoT/PRF (Qwen 7B)": "CoT/PRF (7B)", "CSQE (Qwen 7B)": "CSQE (7B)",
          "Dense PRF (no judge)": "Dense PRF", "DGQE, mMiniLM judge": "DGQE, mMiniLM", "DGQE, bge judge": "DGQE, bge"}
 
 
 def fig_main(res: dict) -> None:
     labels = list(MAIN)
-    fig, axes = plt.subplots(1, 2, figsize=(3.4, 2.3), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(3.4, 2.6), sharey=True)
     for ax, lang, title in zip(axes, ("tr", "en"), ("Turkish", "English (no titles)")):
         for i, lab in enumerate(labels):
             m, lo, hi, fam = res[(lab, lang)]
@@ -102,9 +105,9 @@ def fig_main(res: dict) -> None:
 
 # ------------------------------------------------------- graphical abstract bar
 def fig_ga(res: dict) -> None:
-    rows = ["BM25", "query2doc (Qwen 7B)", "HyDE (Qwen 7B)", "RM3", "DGQE, mMiniLM judge"]
-    names = ["BM25", "query2doc (LLM)", "HyDE (LLM)", "RM3", "DGQE (ours)"]
-    fig, ax = plt.subplots(figsize=(2.15, 1.45))
+    rows = ["BM25", "query2doc (Qwen 7B)", "HyDE (Qwen 7B)", "RM3", "CSQE (Qwen 7B)", "DGQE, mMiniLM judge"]
+    names = ["BM25", "query2doc (LLM)", "HyDE (LLM)", "RM3", "CSQE (LLM)", "DGQE (ours)"]
+    fig, ax = plt.subplots(figsize=(2.15, 1.6))
     y = np.arange(len(rows))
     for i, r in enumerate(rows):
         m, lo, hi, fam = res[(r, "tr")]
@@ -122,6 +125,49 @@ def fig_ga(res: dict) -> None:
     ax.set_xlabel("nDCG@10 (95% CI), 1,524 Turkish queries", fontsize=6.5)
     fig.tight_layout()
     fig.savefig(OUT / "ga_results.pdf", bbox_inches="tight")
+    plt.close(fig)
+
+
+# ------------------------------------------- DGQE against every baseline, 4 test sets
+# title -> (main run, run with query2doc/hyde, run with the LLM feedback systems, rerank run)
+TESTS = {
+    "NFCorpus, Turkish": ("nfcorpus_tr_heldout", "nfcorpus_tr_gpu_heldout", "nfcorpus_tr_heldout_llmfb", "rerank_tr_mmini"),
+    "NFCorpus, English": ("nfcorpus_heldout_notitle", "nfcorpus_notitle_gpu_heldout", "nfcorpus_heldout_notitle_llmfb", "rerank_en_notitle_mmini"),
+    "FiQA, Turkish": ("fiqa_tr_test", "fiqa_tr_test_llm", "fiqa_tr_test_llmfb", "rerank_fiqa_tr_mmini"),
+    "FiQA, English": ("fiqa_en_test", "fiqa_en_test_llm", "fiqa_en_test_llmfb", "rerank_fiqa_en_mmini"),
+}
+BASELINES = [("RM3", 0, "rm3"), ("Dense PRF", 0, "dense_prf"), ("query2doc", 1, "query2doc"), ("HyDE", 1, "hyde"),
+             ("Q2D/PRF", 2, "q2d_prf"), ("CoT/PRF", 2, "cot_prf"), ("CSQE", 2, "csqe"), ("Hybrid RRF", 0, "hybrid_rrf"),
+             ("Hybrid, rerank 10", 3, "hybrid_rr10"), ("Hybrid, rerank 100", 3, "hybrid_rr100")]
+
+
+def fig_transfer() -> None:
+    fig, axes = plt.subplots(1, 4, figsize=(7.0, 2.35), sharey=True)
+    series = [("dgqe_soft", "DGQE", BLUE, "o", -0.17), ("dgqe_soft_hybrid", "DGQE + dense", AQUA, "D", 0.17)]
+    for ax, (title, runs) in zip(axes, TESTS.items()):
+        for sysname, label, c, marker, off in series:
+            ours = per_query(runs[0], sysname)
+            for i, (_, r, base) in enumerate(BASELINES):
+                ref = per_query(runs[r], base)
+                diff = np.array([ours[q] - ref[q] for q in ours])
+                lo, hi = bootstrap_ci(diff)
+                ax.plot([lo, hi], [i + off] * 2, color=c, lw=1.3, solid_capstyle="round")
+                ax.plot(diff.mean(), i + off, marker, ms=3.8, color=c, mec="white", mew=0.6, zorder=3,
+                        label=label if i == 0 else None)
+        ax.axvline(0, color=TEXT2, lw=0.8)
+        ax.set_title(title)
+        ax.grid(axis="x", color=GRID, lw=0.5)
+        ax.set_axisbelow(True)
+        ax.tick_params(axis="y", length=0)
+        ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(4))
+    axes[0].set_yticks(range(len(BASELINES)), [b[0] for b in BASELINES])
+    axes[0].invert_yaxis()
+    fig.supxlabel("nDCG@10 difference, ours $-$ baseline (95% paired bootstrap CI; right of zero: ours is better)",
+                  fontsize=7, x=0.57, y=0.12)
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.57, 0.0))
+    fig.tight_layout(rect=(0, 0.1, 1, 1), w_pad=0.6)
+    fig.savefig(OUT / "final_transfer.pdf", bbox_inches="tight")
     plt.close(fig)
 
 
@@ -304,6 +350,7 @@ if __name__ == "__main__":
         print(f"{lang} {lab:24s} {m:.3f} [{lo:.3f}, {hi:.3f}]")
     fig_main(res)
     fig_ga(res)
+    fig_transfer()
     fig_params()
     fig_morph()
     fig_delta()

@@ -2,6 +2,7 @@
 
     python scripts/rerank_study.py                                   # 10 pairs, cached scores
     python scripts/rerank_study.py --scores colab/outputs/rerank100  # adds depth 100 (Colab)
+    python scripts/rerank_study.py --sets fiqa_tr fiqa_en --scores colab/outputs/fiqa
 
 No index and no model is loaded: rankings come from the held-out TREC runs, judge scores
 from cache/ce_*.json or from the files of colab/dgqe_rerank100.ipynb
@@ -39,6 +40,12 @@ SETS = {
     "en_notitle": ("configs/nfcorpus_heldout_notitle.yaml", "runs/nfcorpus_heldout_notitle",
                    {"mmini": (MINI, "runs/nfcorpus_heldout_notitle", "dgqe_soft"),
                     "bge": (BGE, "runs/nfcorpus_notitle_gpu_heldout", "dgqe_bge")}),
+    "fiqa_tr": ("configs/fiqa_tr_test.yaml", "runs/fiqa_tr_test",
+                {"mmini": (MINI, "runs/fiqa_tr_test", "dgqe_soft"),
+                 "bge": (BGE, "runs/fiqa_tr_test_bge", "dgqe_soft")}),
+    "fiqa_en": ("configs/fiqa_en_test.yaml", "runs/fiqa_en_test",
+                {"mmini": (MINI, "runs/fiqa_en_test", "dgqe_soft"),
+                 "bge": (BGE, "runs/fiqa_en_test_bge", "dgqe_soft")}),
 }
 
 
@@ -52,14 +59,18 @@ def read_run(run_dir: str, system: str) -> Run:
     return run
 
 
-def rerank(run: Run, depth: int, scores: dict) -> Run:
-    out = {}
+def rerank(run: Run, depth: int, scores: dict, max_missing: int = 0) -> Run:
+    """max_missing: so many unscored documents in total are allowed; they go below the scored ones."""
+    out, n_missing = {}, 0
     for q, ranking in run.items():
         head = ranked_ids(ranking, depth)
         missing = [d for d in head if d not in scores.get(q, {})]
-        if missing:
+        n_missing += len(missing)
+        if n_missing > max_missing:
             raise KeyError(f"query {q}: {len(missing)} of the top {depth} have no judge score")
-        out[q] = apply_rerank(ranking, head, np.array([scores[q][d] for d in head]))
+        out[q] = apply_rerank(ranking, head, np.array([scores[q].get(d, -99.0) for d in head]))
+    if n_missing:
+        print(f"{n_missing} of the top-{depth} pairs have no judge score; placed below the scored ones")
     return out
 
 
@@ -83,9 +94,11 @@ def tests(per_query: dict, pairs: list[tuple[str, str, str]]) -> list[str]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scores", help="folder with the Colab score files; adds the depth-100 systems")
+    ap.add_argument("--sets", nargs="+", default=["tr", "en_notitle"], choices=list(SETS))
     args = ap.parse_args()
 
-    for name, (cfg_path, base_dir, judges) in SETS.items():
+    for name in args.sets:
+        cfg_path, base_dir, judges = SETS[name]
         cfg = load_config(cfg_path)
         d = cfg["dataset"]
         ds = load_beir_dataset(d["path"], split=d["split"], language=d["language"], use_title=d["use_title"])
@@ -112,10 +125,12 @@ def main() -> None:
                 if corr < 0.99:
                     raise SystemExit("the Colab scores do not match the cached ones: check the texts")
                 runs |= {"hybrid_rr10": (rerank(hybrid, 10, new), 10),
-                         "hybrid_rr100": (rerank(hybrid, 100, new), 100),
-                         "dgqe_rr100": (rerank(dgqe, 100, new), 110)}
-                families.append([("K3", "dgqe", "hybrid_rr10"), ("K4", "dgqe_rr100", "hybrid_rr100"),
-                                 ("K5", "dgqe", "hybrid_rr100")])
+                         "hybrid_rr100": (rerank(hybrid, 100, new, max_missing=25 if name == "fiqa_en" else 0), 100)}
+                family = [("K3", "dgqe", "hybrid_rr10"), ("K5", "dgqe", "hybrid_rr100")]
+                if not name.startswith("fiqa"):        # the DGQE top-100 was not scored on FiQA
+                    runs["dgqe_rr100"] = (rerank(dgqe, 100, new), 110)
+                    family.insert(1, ("K4", "dgqe_rr100", "hybrid_rr100"))
+                families.append(family)
             per_query = {s: evaluate(r, ds.qrels, METRICS) for s, (r, _) in runs.items()}
 
             # the rankings read back from disk must give the published numbers

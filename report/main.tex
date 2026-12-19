@@ -35,20 +35,20 @@ Short Turkish queries often do not share word forms with the documents that
 answer them, because Turkish is agglutinative and because users and documents
 use different vocabularies. Query expansion adds the missing words. We started
 from the idea that the passages on which a lexical (BM25) and a dense retriever
-\emph{disagree} are the best source of expansion terms. That idea did not hold:
-the disagreement passages were poor feedback on four collections. What worked
-was a simpler design that we call DGQE: take the dense retriever's top-10
-passages, let a small multilingual cross-encoder give each passage a soft
+\emph{disagree} are the best source of expansion terms. That idea did not hold.
+What worked is a simpler design that we call DGQE: take the dense retriever's
+top-10 passages, let a small multilingual cross-encoder give each passage a soft
 weight, and select contrastive terms from the weighted passages to expand
 BM25 on morphologically normalized fields. On 1,524 held-out Turkish queries of
 NFCorpus-TR, with settings never tuned on Turkish, DGQE reaches nDCG@10
-0.297, against 0.274 for RM3, 0.287 for unjudged dense feedback, 0.285 for
-hybrid retrieval, and 0.260 and 0.249 for the LLM-based expansions query2doc
-and HyDE with Qwen2.5-7B (all Holm-corrected $p\le 0.003$). The same holds in
-English, and with a 14B LLM. Expansion covers about half of the gain that
-Turkish stemming gives BM25, but the two remain complementary. Retriever
-disagreement does not work as a component; it shows only a weak, consistent
-trend for where dense feedback helps.
+0.297 and significantly beats RM3 (0.274), hybrid retrieval (0.285) and seven
+LLM-based expansion variants with Qwen2.5-7B (0.243--0.284), including CSQE and
+LLM-based PRF, which read the retrieved documents. In English it beats RM3 and the hybrid but only
+ties with the LLM methods that read documents. On a second domain, FiQA, where
+the dense retriever is much stronger than BM25, DGQE still beats all BM25-based
+expansions but not the hybrid; fused with the dense run it beats the hybrid in
+both languages. With the same ten judge calls, expansion is mostly better than
+reranking on NFCorpus, and reranking is better than unfused expansion on FiQA.
 \end{abstract}
 
 \begin{CCSXML}
@@ -96,7 +96,7 @@ LLM query expansion, rank disagreement}
 \end{minipage}
 \caption{Graphical abstract. Left: DGQE for one held-out query (the expansion
 terms are the method's real output). Right: 1,524 held-out Turkish queries;
-DGQE (blue) beats RM3 and the LLM-based expansions query2doc and HyDE (orange).
+DGQE (blue) beats RM3 and the LLM-based expansions query2doc, HyDE and CSQE (orange).
 All differences to DGQE are significant (Holm-corrected $p<0.001$).}
 \label{fig:ga}
 \end{teaserfigure}
@@ -117,8 +117,8 @@ Two families of remedies exist. Morphological normalization (stemming,
 lemmatization, prefix truncation) conflates word forms, and query expansion
 adds new words to the query. Classical expansion (RM3) takes words from the
 top BM25 documents, which fails exactly when BM25 found nothing useful. Dense
-retrievers do not need word overlap, but in Turkish they are weaker than BM25
-on our data, and fusing them into the ranking can cost precision.
+retrievers do not need word overlap, but on our main Turkish collection the dense
+retriever is weaker than BM25, and fusing it into the ranking can cost precision.
 
 \paragraph{Problem} Figure~\ref{fig:problem} shows that BM25 and a dense
 retriever find different relevant documents: of the relevant documents that at
@@ -150,12 +150,20 @@ Disagreement became an analysis variable instead of a component.
 \begin{enumerate}
 \item \textbf{Judged soft dense feedback.} A cross-encoder that weights, rather
 than filters, the dense top-10 makes it a better feedback source than RM3,
-unjudged dense feedback, and hybrid retrieval, in English and in Turkish
-(Section~\ref{sec:res-main}). The settings were tuned on English and
+unjudged dense feedback, and hybrid retrieval on NFCorpus, in English and in
+Turkish (Section~\ref{sec:res-main}). The settings were tuned on English and
 transferred to Turkish unchanged.
-\item \textbf{A comparison with LLM expansion in Turkish.} DGQE beats
-query2doc and HyDE with 7B and 14B open LLMs, at lower cost. Cleaner Turkish
-LLM text did not help the LLM baselines (Section~\ref{sec:res-llm}).
+\item \textbf{A comparison with LLM expansion in Turkish.} We compare with
+query2doc and HyDE (7B and 14B) and with CSQE and LLM-based PRF, which let the
+LLM read the retrieved documents. On NFCorpus, DGQE beats all of them in Turkish
+at a small fraction of the cost, and ties with the document-reading ones in English
+(Section~\ref{sec:res-llm}).
+\item \textbf{Expansion or reranking?} We spend the same judge calls on
+reranking instead and find that the better use depends on the collection
+(Section~\ref{sec:res-rerank}).
+\item \textbf{A second domain.} On FiQA (finance, English and Turkish) we show
+where the method stops working by itself and that fusion with the dense run
+repairs it (Section~\ref{sec:res-fiqa}).
 \item \textbf{Morphology and expansion together.} We measure how much of the
 gain from Turkish morphological normalization expansion already provides
 (about half) and show that the two are complementary
@@ -189,13 +197,19 @@ showed that BM25 benefits from dense-retrieved feedback documents
 top dense results to the BM25 query \cite{kahirov2026ceqe}. We differ in three
 ways: the judge gives \emph{soft weights} instead of a hard selection, we study
 Turkish with morphological fields, and we test whether rank disagreement adds
-anything. CSQE \cite{lei2024csqe} and Word2Passage \cite{choi2025word2passage}
-combine retrieved passages with LLM expansion.
+anything. A cross-encoder is more commonly used to rerank
+\cite{nogueira2019monobert}; we compare both uses.
 
 \paragraph{LLM expansion} HyDE \cite{gao2023hyde} searches with the embedding
 of LLM-written pseudo-documents; query2doc \cite{wang2023query2doc} appends one
 to the BM25 query; generative relevance feedback \cite{mackie2023grf} extracts
-terms from them. LLM expansion has trouble with unfamiliar queries
+terms from them. Other methods let the LLM read the first-stage results:
+Jagerman et al.\ \cite{jagerman2023} add the top-3 documents to the prompt, and
+CSQE \cite{lei2024csqe} asks the LLM to copy the key sentences of the relevant
+documents and adds them to the query; Word2Passage
+\cite{choi2025word2passage} also combines retrieved passages with LLM expansion.
+These are the closest LLM counterparts of DGQE, which uses the same kind of
+evidence but a small judge instead of a generator. LLM expansion has trouble with unfamiliar queries
 \cite{abe2025llmqe}, and RAGTurk reports HyDE as the best query transformation
 for Turkish RAG \cite{kose2026ragturk}.
 
@@ -366,7 +380,11 @@ and many relevant documents per query. NFCorpus-TR
 \cite{baysan2025nfcorpustr} is its machine translation with the same ids and
 relevance judgments. Its titles are untranslated English, so we index only
 the abstracts and also report English \emph{without titles} as the matched
-comparison.
+comparison. As a test of transfer to another domain we added FiQA
+\cite{maia2018fiqa} (questions about finance, answers from forums) and its
+Turkish translation \cite{baysanfiqatr}. They have the same 57,638 documents,
+648 test queries and judgments (we checked), no titles, and few relevant documents per
+query. Nothing was tuned on FiQA.
 
 \begin{table}[t]
 \caption{Collections. Words: whitespace tokens. Rel./q.: relevant documents
@@ -383,6 +401,8 @@ SciFact-TR & 5,183 & 809 dev / 300 test & 166 & 1.1\\
 NFCorpus & 3,633 & 324 dev / 323 test / & 221 & 53.1\\
  & & 500 tune / 1,524 held-out & & \\
 NFCorpus-TR & 3,633 & 500 tune / 1,524 held-out & 178 & 53.1\\
+FiQA & 57,638 & 648 test & 133 & 2.6\\
+FiQA-TR & 57,638 & 648 test & 95 & 2.6\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -426,6 +446,10 @@ RM3 \cite{abduljaleel2004rm3} & per field; tuned: 5 docs, 40 terms, weight 0.5 (
 Dense PRF & DGQE without a judge: uniform weights on the dense top-5 (tuned $k$), same term selection; the idea of \cite{jedidi2026prf}\\
 query2doc \cite{wang2023query2doc} & BM25 with the query repeated 5 times plus one LLM pseudo-document\\
 HyDE \cite{gao2023hyde} & dense search with the mean embedding of the query and 8 LLM pseudo-documents\\
+Q2D/PRF, CoT/PRF \cite{jagerman2023} & the LLM reads the BM25 top-3 and writes a passage, or an answer with its rationale; query repeated 5 times\\
+CSQE \cite{lei2024csqe} & the LLM copies key sentences from the BM25 top-10 (2 samples), plus 2 LLM passages (KEQE); query repeated twice\\
+CSQE-dense & CSQE reading the dense top-10, the passages that DGQE judges\\
+Rerank 10 / 100 & hybrid run, top 10 or 100 reranked by DGQE's judge \cite{nogueira2019monobert}\\
 \midrule
 DGQE & dense top-10, soft judge weights $T=3$, $n_T=20$, $\alpha=0.5$, $\mu=0.7$, $\lambda=0$\\
 DGQE + dense & $\mathrm{RRF}(L',D)$\\
@@ -439,6 +463,13 @@ paragraf yaz''). We sampled 8 texts per query (temperature 0.7, 128 new
 tokens); query2doc uses the first. HyDE and query2doc keep their published
 settings, so they were not tuned.
 
+For CSQE we use the prompts, the one-shot example, the sentence parser and the
+sampling settings (temperature 1.0) of the authors' code; for Q2D/PRF and
+CoT/PRF the prompts of the paper, with greedy decoding and 256 tokens, because
+the paper does not state them. Turkish prompts are our translations. All use
+Qwen2.5-7B-Instruct instead of the original GPT-3.5 and Flan models, our BM25 fields, and
+documents cut to 128 words.
+
 \subsection{Protocol}\label{sec:protocol}
 Every comparison in Section~\ref{sec:res-main}--\ref{sec:res-delta} follows
 the same order: (1) settings are chosen on tune or dev queries; (2) the
@@ -450,6 +481,12 @@ not favor any expansion method), RM3 got its best setting for that setup, and
 DGQE and dense PRF were not tuned at all. For the bge judge only the
 temperature was chosen on tune.
 
+The reranking baselines, the document-reading LLM baselines and FiQA were added
+after the first NFCorpus results were known. DGQE was not changed, and the plans
+and hashed configurations were again written before the new results, but the
+NFCorpus comparisons in Table~\ref{tab:llmfb} and Table~\ref{tab:rerank} are
+added comparisons on queries that had already been used once. FiQA is a fresh test.
+
 \subsection{Evaluation}
 We report nDCG@10 as the main metric, and Recall@100, Recall@1000 and MAP.
 W/T/L counts the queries where a system is better, equal or worse than a
@@ -458,7 +495,8 @@ reference, and the Robustness Index is $\mathrm{RI}=(n_+-n_-)/n$
 paired randomization tests \cite{smucker2007significance} with $10^4$
 permutations. $p_H$ is the Holm-corrected value \cite{holm1979} over the planned
 comparisons of one family (stated with each table); uncorrected $p$ is used
-only for comparisons we call exploratory. Figures show 95\% bootstrap
+only for comparisons we call exploratory. MAP of fused runs is computed on the
+uncut fused lists, which adds at most 0.0015 over a cut at 1000. Figures show 95\% bootstrap
 confidence intervals of the mean; they are per system and much wider than the
 paired tests.
 
@@ -608,10 +646,11 @@ R4 & DGQE vs.\ HyDE 14B & $+$.050 & $<$.001 & DGQE better\\
 \end{table}
 
 \subsection{LLM-based expansion}\label{sec:res-llm}
-LLM generation needs a GPU, so it ran on Google Colab (one NVIDIA L4); the
+LLM generation needs a GPU, so it ran on Google Colab (one NVIDIA L4) and, for
+the document-reading baselines and FiQA, on a server with an RTX PRO 6000; the
 retrieval and evaluation ran on a laptop CPU from the stored outputs.
 
-\paragraph{7B} query2doc does not improve Turkish BM25 at all ($-0.002$,
+\paragraph{Without documents, 7B} query2doc does not improve Turkish BM25 at all ($-0.002$,
 $p=0.41$); in English it improves BM25 ($+0.024$) but stays at the level of RM3
 ($+0.006$, $p_H=0.12$). HyDE is below BM25 in Turkish and does not beat RM3 in
 English on nDCG@10. HyDE has, however, the best English Recall@1000 (0.650) and the
@@ -631,29 +670,196 @@ clean texts rose from 26\% to 72\%. Retrieval did not change (R1, R2): the
 remaining problem is the content (hallucinated medical facts), not the
 language. DGQE's lead is unchanged (R3, R4).
 
+\begin{table}[t]
+\caption{LLM baselines that read retrieved documents (NFCorpus held-out, 1,524
+queries). $\Delta$: DGQE (mMiniLM) minus the system, nDCG@10; $p_H$: Holm over
+the nine systems of the run. KEQE is CSQE without the copied sentences.}
+\label{tab:llmfb}
+\small
+\setlength{\tabcolsep}{2.3pt}
+\begin{tabular}{@{}lrrrrcrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{Turkish} & & \multicolumn{4}{c}{English, no titles}\\
+\cmidrule{2-5}\cmidrule{7-10}
+System & nDCG & R@100 & $\Delta$ & $p_H$ & & nDCG & R@100 & $\Delta$ & $p_H$\\
+\midrule
+KEQE & 0.243 & 0.229 & $+$.054 & $<$.001 & & 0.342 & 0.292 & $+$.025 & $<$.001\\
+Q2D/PRF & 0.283 & 0.252 & $+$.014 & $<$.001 & & 0.366 & 0.293 & $+$.001 & 1.0\\
+CoT/PRF & 0.281 & 0.245 & $+$.016 & $<$.001 & & 0.367 & 0.290 & $-$.000 & 1.0\\
+CSQE & 0.281 & 0.254 & $+$.016 & $<$.001 & & 0.368 & 0.317 & $-$.001 & 1.0\\
+CSQE-dense & 0.284 & 0.252 & $+$.013 & $<$.001 & & \textbf{0.376} & \textbf{0.319} & $-$.009 & .058\\
+\midrule
+DGQE & \textbf{0.297} & \textbf{0.262} & & & & 0.367 & 0.300 & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{LLMs that read the documents} Table~\ref{tab:llmfb} shows that
+retrieved documents help the LLM a lot: in both languages the copied sentences
+lift CSQE far above KEQE ($+0.037$ and $+0.026$, $p_H<0.001$). In Turkish DGQE
+is still better than all of them, also when CSQE reads exactly the passages that
+DGQE judges. In English there is no significant difference in nDCG@10, and CSQE
+has the higher Recall@100 ($+0.017$ and $+0.019$, $p_H<0.001$). With good
+evidence, a 7B generator is thus as good as our judge in English, but not in
+Turkish.
+
+\paragraph{Mixed-language output} With the published temperature of 1.0, 88\% of
+the Turkish KEQE passages and half of the CSQE outputs contain
+Chinese or other non-Latin characters (Q2D/PRF and CoT/PRF, decoded greedily:
+1\%). Before looking at the CSQE results we planned a check that replaces the
+KEQE passages by the clean first-run passages of query2doc. DGQE's nDCG@10 lead
+in Turkish stays ($+0.015$ over CSQE, $+0.013$ over CSQE-dense, $p_H<0.001$), but its
+Recall@100 lead is no longer significant ($+0.004$, $p_H=0.37$). The copied
+sentences were not regenerated, so a cleaner Turkish CSQE could be slightly
+stronger than reported.
+
 \paragraph{Cost} Table~\ref{tab:cost} compares the per-query cost. DGQE
 needs 10 cross-encoder pairs; the LLM methods need a 7--14B model to write
-8 texts, and HyDE must also embed them.
+the texts, and HyDE must also embed them. On the same GPU (RTX PRO 6000) the
+difference is about 50-fold for the bge judge and more than 400-fold for mMiniLM, in
+Turkish, for the eight texts of all document-reading baselines together.
 
 \begin{table}[t]
-\caption{Extra cost per query over the first stage. GPU: one NVIDIA L4, batched
-throughput. CPU: laptop Intel i7-1065G7.}
+\caption{Extra cost per query over the first stage. GPU times are batched
+throughput; L4 and RTX (PRO 6000) rows are not comparable with each other. CPU:
+laptop Intel i7-1065G7.}
 \label{tab:cost}
 \small
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}llr@{}}
+\begin{tabular}{@{}p{0.32\columnwidth}p{0.31\columnwidth}r@{}}
 \toprule
 System & work per query & time\\
 \midrule
 RM3 & second BM25 pass & 3\,ms (CPU)\\
 DGQE, mMiniLM & 10 judge pairs, BM25 pass & 1.4\,s (CPU)\\
-DGQE, bge-reranker & 10 judge pairs & 0.09\,s (GPU)\\
-query2doc / HyDE, 7B & 8 texts of $\le$128 tokens & 0.6\,s (GPU)\\
-query2doc / HyDE, 14B & 10 texts of $\le$256 tokens & 1.5\,s (GPU)\\
+DGQE, bge-reranker & 10 judge pairs & 0.09\,s (L4)\\
+query2doc / HyDE, 7B & 8 texts of $\le$128 tokens & 0.6\,s (L4)\\
+query2doc / HyDE, 14B & 10 texts of $\le$256 tokens & 1.5\,s (L4)\\
 HyDE, additionally & embed 8 texts & 1.2--1.6\,s (CPU)\\
+\midrule
+DGQE, mMiniLM / bge & 10 judge pairs & 0.004 / 0.034\,s (RTX)\\
+CSQE (both), Q2D/PRF, CoT/PRF, 7B & 8 texts in total, TR / EN & 1.8 / 0.7\,s (RTX)\\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\subsection{Expansion or reranking with the same judge}\label{sec:res-rerank}
+DGQE uses its judge to choose expansion terms. The obvious alternative is to
+rerank with it. Table~\ref{tab:rerank} compares both on the NFCorpus held-out
+queries. With the same ten pairs, DGQE is better in three of four cases; with
+bge in Turkish the difference is not significant ($+0.007$, $p_H=0.065$).
+Reranking the top-10 cannot change Recall@100, where DGQE is better in all four
+($p_H<0.01$). Reranking 100 passages costs ten times more and \emph{lowers} nDCG@10
+below the hybrid, except for bge in Turkish, where it is level with DGQE. A
+possible reason is that the judges were trained mainly on web questions with one
+right answer, whereas NFCorpus has many relevant abstracts for a vague query:
+expansion uses only the vocabulary of the judged passages and is less sensitive
+to the exact order. Reranking the hybrid's top-10 is not the only use of ten pairs;
+reranking the dense run, alone or before fusion with BM25, was also worse than
+DGQE in all four cases ($+0.010$ to $+0.050$, $p_H\le0.002$).
+
+\begin{table}[t]
+\caption{Two uses of the same judge (NFCorpus held-out, nDCG@10). $p_H$: DGQE
+against the row above it, Holm over the planned comparisons per column.}
+\label{tab:rerank}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Turkish} & \multicolumn{2}{c}{English}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+System & pairs & mMiniLM & bge & mMiniLM & bge\\
+\midrule
+Hybrid RRF & 0 & 0.285 & 0.285 & 0.353 & 0.353\\
+\midrule
+DGQE & 10 & \textbf{0.297} & 0.304 & \textbf{0.367} & \textbf{0.372}\\
+Hybrid, rerank 10 & 10 & 0.285 & 0.296 & 0.345 & 0.353\\
+\hspace{1em}$p_H$ vs.\ DGQE & & $<$.001 & .065 & $<$.001 & $<$.001\\
+Hybrid, rerank 100 & 100 & 0.246 & \textbf{0.310} & 0.292 & 0.342\\
+\hspace{1em}$p_H$ vs.\ DGQE & & $<$.001 & .18 & $<$.001 & $<$.001\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{A second domain: FiQA}\label{sec:res-fiqa}
+We planned three comparisons on FiQA: DGQE against RM3 (F1), dense PRF (F2) and
+the hybrid (F3), and stated in advance that expansion might not help, because
+FiQA has few relevant documents per query. Table~\ref{tab:fiqa} gives the results and
+Figure~\ref{fig:transfer} summarizes all four test sets.
+
+\begin{table*}[t]
+\caption{FiQA test queries (648 per language), all settings from NFCorpus.
+$\Delta$: DGQE (mMiniLM) minus the system, nDCG@10; $p_H$: Holm over the planned
+systems of the run that contains the comparison. Best per column in bold.}
+\label{tab:fiqa}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrrrrrcrrrrrr@{}}
+\toprule
+ & \multicolumn{6}{c}{FiQA-TR (Turkish)} & & \multicolumn{6}{c}{FiQA (English)}\\
+\cmidrule{2-7}\cmidrule{9-14}
+System & nDCG@10 & R@100 & R@1000 & MAP & $\Delta$ & $p_H$ & & nDCG@10 & R@100 & R@1000 & MAP & $\Delta$ & $p_H$\\
+\midrule
+BM25 & 0.176 & 0.440 & 0.671 & 0.143 & $+$.051 & $<$.001 & & 0.249 & 0.548 & 0.755 & 0.208 & $+$.092 & $<$.001\\
+Dense & 0.223 & 0.499 & 0.743 & 0.183 & $+$.003 & -- & & 0.393 & 0.718 & 0.895 & 0.334 & $-$.053 & --\\
+Hybrid RRF & 0.241 & 0.540 & 0.767 & 0.197 & $-$.014 & .19 & & 0.377 & 0.717 & 0.891 & 0.316 & $-$.036 & $<$.001\\
+RM3 & 0.162 & 0.422 & 0.694 & 0.134 & $+$.065 & $<$.001 & & 0.229 & 0.526 & 0.770 & 0.188 & $+$.111 & $<$.001\\
+Dense PRF (no judge) & 0.206 & 0.458 & 0.701 & 0.166 & $+$.021 & .007 & & 0.312 & 0.592 & 0.790 & 0.258 & $+$.028 & .002\\
+\midrule
+query2doc & 0.183 & 0.450 & 0.696 & 0.151 & $+$.044 & $<$.001 & & 0.262 & 0.578 & 0.795 & 0.217 & $+$.078 & $<$.001\\
+HyDE & 0.219 & 0.512 & 0.765 & 0.181 & $+$.008 & .45 & & 0.373 & 0.732 & 0.907 & 0.314 & $-$.032 & .005\\
+Q2D/PRF & 0.185 & 0.425 & 0.693 & 0.153 & $+$.041 & $<$.001 & & 0.266 & 0.557 & 0.793 & 0.228 & $+$.074 & $<$.001\\
+CoT/PRF & 0.186 & 0.437 & 0.694 & 0.154 & $+$.040 & $<$.001 & & 0.270 & 0.574 & 0.797 & 0.231 & $+$.070 & $<$.001\\
+CSQE & 0.172 & 0.394 & 0.649 & 0.140 & $+$.054 & $<$.001 & & 0.262 & 0.533 & 0.782 & 0.218 & $+$.078 & $<$.001\\
+\midrule
+Hybrid, rerank 10 (mMiniLM) & 0.260 & 0.540 & 0.767 & 0.220 & $-$.033 & $<$.001 & & 0.388 & 0.717 & 0.891 & 0.330 & $-$.048 & $<$.001\\
+Hybrid, rerank 10 (bge) & \textbf{0.271} & 0.540 & 0.767 & \textbf{0.231} & -- & -- & & 0.417 & 0.717 & 0.891 & \textbf{0.366} & -- & --\\
+\midrule
+DGQE (mMiniLM) & 0.227 & 0.481 & 0.721 & 0.188 & & & & 0.340 & 0.602 & 0.805 & 0.288 & & \\
+DGQE (bge) & 0.241 & 0.496 & 0.727 & 0.201 & -- & -- & & 0.364 & 0.618 & 0.812 & 0.308 & -- & --\\
+DGQE + dense (mMiniLM) & 0.257 & \textbf{0.556} & \textbf{0.788} & 0.213 & $-$.030 & $<$.001 & & 0.410 & \textbf{0.740} & 0.905 & 0.347 & $-$.070 & $<$.001\\
+DGQE + dense (bge) & 0.265 & 0.552 & 0.780 & 0.221 & -- & -- & & \textbf{0.425} & 0.738 & \textbf{0.908} & 0.363 & -- & --\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/final_transfer.pdf}
+\caption{DGQE and DGQE + dense (mMiniLM judge) against every baseline on the four
+test sets. The scales differ between panels. DGQE beats the other BM25-based
+expansions except the document-reading LLMs on English NFCorpus; against hybrid
+retrieval and reranking the winner depends on the collection.}
+\label{fig:transfer}
+\end{figure*}
+
+\paragraph{What transfers} F1 and F2 are confirmed in both languages and with both
+judges. DGQE also beats query2doc and the three document-reading LLM methods by
+$0.040$ to $0.078$. Judged dense feedback therefore remains the best way we know to
+expand \emph{BM25}.
+
+\paragraph{What does not} F3 is not confirmed: DGQE is not better than the hybrid,
+and in English it is clearly worse. Its Recall@100 is
+lower than the hybrid's everywhere. The output of DGQE is a BM25 ranking, and on FiQA
+the dense retriever is much stronger than BM25 (English 0.393 vs.\ 0.249), so
+leaving it out of the output is costly.
+
+\paragraph{Fusion repairs it} DGQE + dense, one of the planned systems, beats the
+hybrid in both languages with both judges ($+0.016$, $p_H=0.010$, to $+0.049$,
+$p_H<0.001$). On NFCorpus the same fusion lowered nDCG@10. Across the four test
+sets, the gain from fusing follows the gap between dense and BM25:
+for a gap of $-0.025$, $-0.003$, $+0.048$ and $+0.144$ (NFCorpus-TR, NFCorpus, FiQA-TR,
+FiQA), fusion changes DGQE by $-0.016$, $-0.006$, $+0.030$ and $+0.070$. This
+suggests a simple rule, to fuse when the dense retriever is clearly the better one, but it
+is an observation on four points and not a tested claim.
+
+\paragraph{Reranking is strong here} With the same ten pairs, reranking the
+hybrid beats unfused DGQE in both languages and with both judges ($p_H<0.001$).
+Against DGQE + dense (exploratory) the two are close: only English with mMiniLM
+differs significantly, in favor of DGQE + dense ($+0.023$, $p=0.002$). With 100 pairs, the
+bge judge reaches 0.303 in Turkish and 0.428 in English.\footnote{21 of the 64,800
+English pairs were not scored (ranks 90--100, none relevant) and were placed
+below the scored ones.}
 
 \subsection{Parameter study}\label{sec:res-params}
 Figure~\ref{fig:params} shows the gain of DGQE over RM3 when one setting at a
@@ -833,18 +1039,30 @@ evidence, not as the evidence.
 \paragraph{Why LLM expansion is weak here} The documents are medical
 abstracts and the LLM must know the facts to write useful text. A 7--14B open
 model writes fluent but often wrong Turkish medical text; DGQE instead copies
-words from real documents of the collection, chosen by a judge.
+words from real documents of the collection, chosen by a judge. The
+document-reading baselines support this explanation: once the LLM can copy from
+real documents, it catches up with DGQE in English and closes more than half of the gap
+in Turkish.
 
-\paragraph{Supported} (1) Judged soft dense feedback beats RM3, unjudged dense
-feedback and hybrid retrieval on 1,524 held-out queries in English and Turkish;
-(2) it transfers to Turkish without tuning; (3) it beats query2doc and HyDE with
-open 7B and 14B LLMs at lower cost; (4) it covers about half of the morphology
-gain, and both together are best.
+\paragraph{When to use what} If the output must come from an inverted index, or
+if BM25 is about as good as the dense retriever, as on NFCorpus, DGQE is the best use
+of a few judge calls. If the dense retriever is much better, as on FiQA,
+DGQE should be fused with it; reranking the hybrid is then an equally good and
+simpler choice, although it cannot add new documents.
+
+\paragraph{Supported} (1) Judged soft dense feedback beats RM3 and, for BM25 expansion,
+unjudged dense feedback on NFCorpus and FiQA in English and Turkish; (2) it transfers to Turkish and
+to a new domain without tuning; (3) on NFCorpus it beats hybrid retrieval, and on FiQA it
+does so after fusion with the dense run; (4) in Turkish it beats query2doc and the
+document-reading LLM methods on both collections, at much lower cost; (5) it covers about
+half of the morphology gain, and both together are best.
 
 \paragraph{Not supported} (1) That disagreement passages are good feedback;
 (2) that $\delta$ improves the method as a gate, weight or mixing share; (3)
-that negative evidence or two feedback sources help; (4) that DGQE beats HyDE
-on English deep recall.
+that negative evidence or two feedback sources help; (4) that DGQE by itself beats
+hybrid retrieval on every collection; (5) that it beats LLM expansion in general: in English it
+ties with CSQE and LLM-based PRF on NFCorpus, has lower Recall@100 than CSQE there, and is below
+HyDE on FiQA; (6) that expansion is always a better use of the judge than reranking.
 
 \paragraph{Changes from the proposal} (1) The disagreement pool and the gate
 were replaced by the judged dense top-$k$ (Section~\ref{sec:res-history}).
@@ -856,18 +1074,21 @@ next to Zeyrek; TRmorph was not used because Zeyrek was easier to integrate.
 (5) The main collection changed from SciFact-TR and RAGTurk to NFCorpus-TR,
 because SciFact leaves little room for expansion and RAGTurk was too easy in a
 pilot (Recall@100 $=1.0$ for every system). (6) The diffusion-LM term generator
-was not built; LLMs were used only as baselines.
+was not built; LLMs were used only as baselines. (7) We added FiQA as a second
+domain, and reranking and document-reading LLMs as baselines.
 
-\paragraph{Limitations} (1) One domain (nutrition and medicine) in the final
-phase; SciFact was the second domain but showed no gains for any expansion.
+\paragraph{Limitations} (1) Two domains in the final phase, and the advantage over the hybrid depends on
+the collection; on SciFact no expansion helped.
 (2) Turkish data are machine translations of English collections, so we cannot
 separate the effect of the language from that of the translation, and
 translation errors affect all systems. (3) The held-out queries share their
 documents with the tune queries. (4) DGQE had more tuning on English than the
 baselines (about 30 settings against 12 for RM3), although none on Turkish.
-(5) The LLM baselines use one prompt and open models; a commercial LLM may
-write better Turkish medical text. (6) The per-query cost compares a CPU judge
-with GPU generation; Table~\ref{tab:cost} states which.
+(5) The LLM baselines use one open model family, smaller than the models in the CSQE and
+LLM-PRF papers, and our Turkish prompt translations; a commercial LLM may
+write better Turkish text. The Turkish CSQE output is partly contaminated
+(Section~\ref{sec:res-llm}). (6) The comparisons of Table~\ref{tab:llmfb} and
+Table~\ref{tab:rerank} reuse held-out queries on which DGQE's results were known.
 
 % =====================================================================
 \section{Conclusion}\label{sec:conclusion}
@@ -876,10 +1097,13 @@ expand Turkish queries. The disagreement passages proved to be poor feedback,
 and disagreement proved to be a weak signal. Judging the dense top-10 with a
 small cross-encoder and using its scores as soft weights did work: with
 settings tuned only on English, DGQE improved Turkish nDCG@10 by $+0.023$ over
-RM3 and $+0.035$ over BM25 on 1,524 held-out queries, beat unjudged dense
-feedback, hybrid retrieval and LLM-based expansion with 7B and 14B models, and
-complemented morphological normalization. Future work: a Turkish collection
-with native queries and judgments, judges fine-tuned for Turkish, LLM-generated
+RM3 and $+0.035$ over BM25 on 1,524 held-out queries, and beat unjudged dense
+feedback, hybrid retrieval and seven LLM baselines, including those that read the
+retrieved documents. In English it ties with the latter. On a second domain it remained the best
+expansion of BM25, but needed fusion with the dense run to beat the hybrid, and reranking
+was as good a use of the judge. A small judge that selects words from real documents is
+thus a cheap alternative to a 7B generator, most clearly in Turkish. Future work: a Turkish collection
+with native queries and judgments, a tested rule for when to fuse, judges fine-tuned for Turkish, LLM-generated
 terms that are accepted only when they occur in judged passages, and a
 diffusion language model as a term generator, as planned in the proposal.
 
@@ -892,7 +1116,7 @@ tests (\code{pytest}) that use mock models and need no downloads.
 
 \begin{table}[t]
 \caption{Where to find each part (relative to \texttt{src/dgqe/} unless the
-path starts with \texttt{scripts/} or \texttt{colab/}).}
+path starts with \texttt{scripts/}, \texttt{colab/} or \texttt{server/}).}
 \label{tab:code}
 \small
 \setlength{\tabcolsep}{3pt}
@@ -912,7 +1136,9 @@ LLM generator (local or from file) & \code{generation/}\\
 Run an experiment & \code{scripts/run\_experiment.py}\\
 Cross-run tests, $\delta$ thirds & \code{scripts/compare\_runs.py}, \code{expansion\_analysis.py}\\
 Held-out query split & \code{scripts/split\_queries.py}\\
-GPU work (judge, LLM) & \code{colab/*.ipynb}, \code{scripts/*\_colab\_*.py}\\
+CSQE and LLM-PRF prompts & \code{generation/feedback\_prompts.py}\\
+Reranking comparison & \code{scripts/rerank\_study.py}\\
+GPU work (judge, LLM) & \code{colab/*.ipynb}, \code{server/*/}, \code{scripts/*\_colab\_*.py}\\
 Figures & \code{report/figures/make\_final\_figures.py}\\
 \bottomrule
 \end{tabular}
@@ -934,7 +1160,9 @@ python report/figures/make_final_figures.py
 {\sloppy\noindent The LLM and bge runs need the Colab outputs: the script
 \code{export\_colab\_inputs.py} writes the inputs, the notebooks in
 \code{colab/} run on one GPU (about 50 minutes on an L4), and
-\code{import\_colab\_outputs.py} checks and imports the results. Every run writes \code{results.md} (tables and tests),
+\code{import\_colab\_outputs.py} checks and imports the results. The folders
+\code{server/fiqa} and \code{server/llm\_fb} contain the jobs for FiQA and for the
+document-reading LLM baselines (about 30 and 80 minutes on an RTX PRO 6000). Every run writes \code{results.md} (tables and tests),
 per-query scores, TREC run files and, for DGQE, the pool, weights and terms of
 every query. The folders \code{progress/step*} document each experiment in
 order, with its configuration, hypotheses and results. Without a GPU, embedding

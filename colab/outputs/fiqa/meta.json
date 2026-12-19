@@ -1,0 +1,46 @@
+{
+ "gpu": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+ "torch": "2.16.0+cu132",
+ "embed|fiqa_tr": {
+  "n": 57638,
+  "seconds": 63.6
+ },
+ "embed|fiqa_en": {
+  "n": 57638,
+  "seconds": 72.4
+ },
+ "judge|mmini|fiqa_tr": {
+  "n": 68040,
+  "seconds": 26.1
+ },
+ "judge|mmini|fiqa_en": {
+  "n": 68040,
+  "seconds": 24.3
+ },
+ "judge|bge|fiqa_tr": {
+  "n": 68040,
+  "seconds": 229.0
+ },
+ "judge|bge|fiqa_en": {
+  "n": 68040,
+  "seconds": 207.7
+ },
+ "generate|fiqa_tr": {
+  "n": 8,
+  "seconds": 504.9,
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "dtype": "torch.bfloat16",
+  "temperature": 0.7,
+  "max_new_tokens": 128,
+  "empty_outputs": 0
+ },
+ "generate|fiqa_en": {
+  "n": 8,
+  "seconds": 481.5,
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "dtype": "torch.bfloat16",
+  "temperature": 0.7,
+  "max_new_tokens": 128,
+  "empty_outputs": 0
+ }
+}

@@ -1,0 +1,31 @@
+{
+ "gpu": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+ "model": "Qwen/Qwen2.5-7B-Instruct",
+ "backend": "vllm",
+ "dtype": "bfloat16",
+ "vllm": "0.35.0",
+ "nfcorpus_tr": {
+  "requests": 7620,
+  "generations": 12192,
+  "empty": 0,
+  "seconds": 2725.7
+ },
+ "nfcorpus_en": {
+  "requests": 7620,
+  "generations": 12192,
+  "empty": 0,
+  "seconds": 1093.5
+ },
+ "fiqa_tr": {
+  "requests": 2592,
+  "generations": 3888,
+  "empty": 0,
+  "seconds": 457.9
+ },
+ "fiqa_en": {
+  "requests": 2592,
+  "generations": 3888,
+  "empty": 0,
+  "seconds": 274.7
+ }
+}

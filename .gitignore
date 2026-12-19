@@ -38,3 +38,8 @@ GITHUB_PLAN.md
 
 # Package for the GPU server, rebuilt by scripts/export_fiqa_inputs.py
 /server/*.zip
+
+# Returned GPU results: zips (one is over GitHub's 100 MB limit), embeddings, derived texts
+/colab/dgqe_*_outputs.zip
+/colab/outputs/fiqa/emb_*.npz
+/colab/outputs/llm_fb/*_clean.jsonl

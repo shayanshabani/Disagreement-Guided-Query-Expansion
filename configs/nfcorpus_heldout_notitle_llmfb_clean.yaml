@@ -1,0 +1,85 @@
+# Step 8 sensitivity check (post hoc, defined before any CSQE result was seen): as the config
+# without _clean, but with uncontaminated KEQE passages (scripts/clean_llm_feedback.py).
+experiment: nfcorpus_heldout_notitle_llmfb_clean
+output_dir: runs/nfcorpus_heldout_notitle_llmfb_clean
+cache_dir: cache
+dataset:
+  path: data/nfcorpus
+  split: heldout
+  language: en
+  use_title: false
+  max_queries: null
+  seed: 13
+lexical_fields:
+- kind: snowball
+  stemmer: english
+dense:
+  model: intfloat/multilingual-e5-base
+  query_prefix: 'query: '
+  doc_prefix: 'passage: '
+  batch_size: 32
+  max_seq_length: 256
+cross_encoder:
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 384
+depth: 1000
+rrf_k: 60
+metrics:
+- ndcg@10
+- recall@100
+- recall@1000
+- map
+test_metrics:
+- ndcg@10
+- recall@100
+- map
+references:
+- dgqe_soft
+holm_family:
+- bm25
+- dgqe_soft
+- keqe
+- csqe
+- csqe_dense
+n_resamples: 10000
+systems:
+- name: bm25
+  type: lexical_rrf
+- name: dgqe_soft
+  type: dgqe
+  pool:
+    source: dense_topk
+    max_size: 10
+  evidence:
+    mode: soft
+    temperature: 3.0
+  terms:
+    lam: 0.0
+  selection:
+    n_terms: 20
+    mu: 0.7
+  alpha: 0.5
+  output: lexical
+- name: keqe
+  type: llm_feedback
+  file: colab/outputs/llm_fb/outputs_nfcorpus_en_clean.jsonl
+  parts:
+  - keqe
+  repeat: 2
+  lowercase: true
+- name: csqe
+  type: llm_feedback
+  file: colab/outputs/llm_fb/outputs_nfcorpus_en_clean.jsonl
+  parts:
+  - keqe
+  - csqe_bm25:csqe
+  repeat: 2
+  lowercase: true
+- name: csqe_dense
+  type: llm_feedback
+  file: colab/outputs/llm_fb/outputs_nfcorpus_en_clean.jsonl
+  parts:
+  - keqe
+  - csqe_dense:csqe
+  repeat: 2
+  lowercase: true

@@ -1,0 +1,34 @@
+[
+ {
+  "judge": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+  "set": "tr",
+  "pairs": 224082,
+  "batch": 128,
+  "seconds": 109.7,
+  "gpu": "NVIDIA A100-SXM4-40GB"
+ },
+ {
+  "judge": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+  "set": "en_notitle",
+  "pairs": 224786,
+  "batch": 128,
+  "seconds": 126.0,
+  "gpu": "NVIDIA A100-SXM4-40GB"
+ },
+ {
+  "judge": "BAAI/bge-reranker-v2-m3",
+  "set": "tr",
+  "pairs": 225440,
+  "batch": 128,
+  "seconds": 455.2,
+  "gpu": "NVIDIA A100-SXM4-40GB"
+ },
+ {
+  "judge": "BAAI/bge-reranker-v2-m3",
+  "set": "en_notitle",
+  "pairs": 225264,
+  "batch": 128,
+  "seconds": 437.6,
+  "gpu": "NVIDIA A100-SXM4-40GB"
+ }
+]

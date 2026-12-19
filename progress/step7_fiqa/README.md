@@ -47,3 +47,38 @@ a3ee75df2c6b8f3e45800404425d01b1b789a4dde48ae8b3d182011a334428e8  configs/fiqa_t
    `configs/fiqa_*_test*.yaml` with `scripts/run_experiment.py`, once each.
 488b2a8a30676acc9a884b6558b79f3f68487cd327403d47d237646c8b11b051  configs/fiqa_en_test_llm.yaml
 00a0d4089c843c94698c3c319575a0549dd33a4af0280344817f545b1c4d5d10  configs/fiqa_tr_test_llm.yaml
+
+## Results, 19 December 2026 (hashes verified, each config run once)
+
+648 queries. RTX PRO 6000 Blackwell. nDCG@10 / Recall@100:
+
+| system | TR | EN |
+|---|---|---|
+| BM25 | .176 / .440 | .249 / .548 |
+| dense | .223 / .499 | .393 / .718 |
+| hybrid RRF | .241 / .540 | .377 / .717 |
+| RM3 | .162 / .422 | .229 / .526 |
+| dense PRF | .206 / .458 | .312 / .592 |
+| query2doc | .183 / .450 | .262 / .578 |
+| HyDE | .219 / .512 | .373 / .732 |
+| DGQE mMiniLM | .227 / .481 | .340 / .602 |
+| DGQE bge | .241 / .496 | .364 / .618 |
+| DGQE + dense, mMiniLM | .257 / .556 | .410 / .740 |
+| DGQE + dense, bge | .265 / .552 | .425 / .738 |
+| hybrid_rr10, mMiniLM / bge (nDCG@10) | .260 / .271 | .388 / .417 |
+| hybrid_rr100, mMiniLM / bge (nDCG@10) | .270 / .303 | .371 / .428 |
+
+- F1 (vs RM3) and F2 (vs dense PRF): DGQE better, both languages and judges (p_H <= .0072).
+- F3 (vs hybrid) is **not** confirmed: TR -.014 (p_H .19), EN -.036 (p_H .0007); with bge +.001
+  and -.013, not significant. Recall@100 is clearly lower.
+- DGQE + dense (a planned system) beats the hybrid: TR +.016 (p_H .010), EN +.034 (.0007); bge +.025
+  and +.049 (.0007).
+- Reranking (K1, K3, K5): better than plain DGQE in every case (p_H <= .037). Post hoc, DGQE + dense
+  vs hybrid_rr10 at equal cost: TR -.003 and -.006, EN +.023 (p .002) and +.008; only the EN mMiniLM
+  difference is significant.
+- L1 (vs query2doc): DGQE better, +.044 TR, +.078 EN (p_H .0005). L2 (vs HyDE): TR +.008 (n.s.),
+  EN -.032 (p_H .005); HyDE has dense output.
+- 21 of the 64,800 EN hybrid top-100 pairs had no score (ranks 90-100, none relevant); they were
+  placed below the scored ones.
+
+Reading: BM25-based expansion is limited here because the dense retriever is much stronger than BM25.

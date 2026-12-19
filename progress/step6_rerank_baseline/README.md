@@ -56,7 +56,7 @@ report use the uncut fused rankings, so MAP of fused systems is up to .0015 high
 (hybrid TR .1168 against .1153, DGQE TR .1275 against .1264). nDCG@10 is identical (checked
 per query).
 
-## Depth 100: waiting for Colab
+## Depth 100: how the scores were made
 
 - `scripts/export_rerank_inputs.py` wrote `colab/send_to_friend/dgqe_rerank100_inputs.zip`
   (gitignored): top-100 of the hybrid and DGQE runs, 449k pairs for mMiniLM, 451k for bge.
@@ -65,3 +65,23 @@ per query).
   including a simulated disconnect.
 - The returned zip is unpacked into `colab/outputs/`, then
   `python scripts/rerank_study.py --scores colab/outputs/rerank100`.
+
+## Results with depth 100 (K3-K5), 19 December 2026
+
+Scored on an A100 (`colab/outputs/rerank100/meta.json`). All pairs present; 15,240 pairs per set and judge were already
+in the local cache and agree (correlation 1.0000, largest difference .055).
+
+| nDCG@10 (pairs) | TR mMiniLM | TR bge | EN mMiniLM | EN bge |
+|---|---|---|---|---|
+| DGQE (10) | .297 | .304 | .367 | .372 |
+| hybrid_rr10 (10) | .285 | .296 | .345 | .353 |
+| hybrid_rr100 (100) | .246 | .310 | .292 | .342 |
+| dgqe_rr100 (110) | .255 | .312 | .305 | .346 |
+| K3 DGQE - hybrid_rr10 | +.012 (p_H .0003) | +.007 (p_H .065) | +.022 (.0003) | +.020 (.0003) |
+| K4 dgqe_rr100 - hybrid_rr100 | +.009 (.0003) | +.002 (.18) | +.012 (.0003) | +.004 (.0003) |
+| K5 DGQE - hybrid_rr100 | +.051 (.0003) | -.006 (.18) | +.075 (.0003) | +.030 (.0003) |
+
+- At equal cost DGQE is significantly better in three of four cases; Turkish with bge is not
+  significant after Holm. Recall@100 is significantly higher in all four (reranking cannot change it).
+- Reranking 100 passages lowers nDCG@10 except for bge in Turkish, where it is level with DGQE
+  at ten times the judge cost.
