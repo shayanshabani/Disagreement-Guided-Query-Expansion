@@ -3,8 +3,9 @@
     PYTHONPATH=src python report/figures/make_results_table.py     # -> report/figures/results_table.tex
 
 Marks compare each row with DGQE that uses the same judge (two-sided paired randomization
-tests, Holm over all rows of a column): $-$ the row is significantly worse, $+$ better.
-A comparison that was not significant in its smaller planned family is not marked either.
+tests, 10^4 permutations, Holm over all rows of a column): $-$ the row is significantly worse,
+$+$ better. The same rule is used for every cell; planned tests with their own families are
+reported separately (Table 3 and the text).
 """
 
 import json
@@ -29,8 +30,6 @@ ROWS = [  # label, run index ("mini"/"bge" = rerank run), system, judge whose DG
     (r"\textbf{DGQE}, mMiniLM", 0, "dgqe_soft", None), (r"\textbf{DGQE}, bge", 1, "dgqe", None),
     (r"\textbf{DGQE + dense}, mMiniLM", 0, "dgqe_soft_hybrid", "m"), (r"\textbf{DGQE + dense}, bge", 1, "dgqe_soft_hybrid", "b"),
 ]
-# step 6, K3: p_H = .065 in the planned family (Turkish NFCorpus, nDCG@10, bge judge)
-NOT_SIGNIFICANT_AS_PLANNED = {("Rerank 10, bge", 0)}
 METRICS = ("ndcg@10", "recall@100")
 
 
@@ -68,7 +67,7 @@ def main():
             best = max(v for k, v in vals.items() if isinstance(k, str))
             x = f"{vals[row[0]]:.3f}"
             x = rf"\textbf{{{x}}}" if round(vals[row[0]], 3) == round(best, 3) else x
-            sig = ph.get(row[0], 1) < 0.05 and (row[0], c) not in NOT_SIGNIFICANT_AS_PLANNED
+            sig = ph.get(row[0], 1) < 0.05
             x += r"\rlap{$^{-}$}" if sig and vals[row[0], "d"] < 0 else r"\rlap{$^{+}$}" if sig else ""
             cells.append(x)
         lines.append(" & ".join([row[0]] + cells) + r" \\")

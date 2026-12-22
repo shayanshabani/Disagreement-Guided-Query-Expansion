@@ -43,3 +43,5 @@ GITHUB_PLAN.md
 /colab/dgqe_*_outputs.zip
 /colab/outputs/fiqa/emb_*.npz
 /colab/outputs/llm_fb/*_clean.jsonl
+
+report-instructions.md
