@@ -24,3 +24,9 @@ Structure (10 minutes; about 8 minutes of speech at 140 words/min, the rest for 
 All numbers come from `report/final_report.tex`. Charts are native PowerPoint charts, so values can be
 checked in PowerPoint. The losses are on the slides too: English is level with the LLM methods, and on FiQA
 DGQE alone is below the hybrid and HyDE (EN). The disagreement pool was the worst feedback source.
+
+Update: the running example (slide 8, the graphical abstract of both reports, and the examples table of
+`main.tex`) is now held-out query PLAIN-2791, "Gargılamak Ortak Soğuk Algınlığını Önleyebilir mi?"
+("Can gargling prevent the common cold?"). nDCG@10: BM25 0.22, RM3 0.18, dense PRF without judge 0.08,
+DGQE 0.61. DGQE's first Zeyrek-root term is "gargara", the correct Turkish word that the machine
+translation missed; the no-judge run does not find it.

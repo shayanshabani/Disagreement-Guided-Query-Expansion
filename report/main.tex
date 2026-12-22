@@ -78,12 +78,12 @@ LLM query expansion, rank disagreement}
   box/.style={draw=black!55, rounded corners=2pt, align=center, inner sep=2.5pt, minimum height=6mm},
   hl/.style={box, fill=cBlue!10, draw=cBlue!80!black},
   arr/.style={-{Stealth[length=1.6mm]}, black!70}]
-\node[box, text width=24mm] (q) {Turkish query\\\tr{Menstr\"uasyon a\u{g}r{\i}s{\i}n{\i} diyetle tedavi etme}};
+\node[box, text width=24mm] (q) {Turkish query\\\tr{Garg{\i}lamak Ortak So\u{g}uk Alg{\i}nl{\i}\u{g}{\i}n{\i} \"Onleyebilir mi?}};
 \node[box, right=of q, text width=19mm] (den) {dense retriever\\(multilingual E5)\\$\rightarrow$ top-10 passages};
 \node[hl, right=of den, text width=25mm] (ce) {small cross-encoder judges the 10 passages\\$\rightarrow$ soft weights $w_d$};
-\node[hl, right=of ce, text width=24mm] (terms) {contrastive terms from the weighted passages\\\tr{adet, d\"ong\"u, premenstrual, \dots}};
+\node[hl, right=of ce, text width=24mm] (terms) {contrastive terms from the weighted passages\\\tr{gargara, semptom, solunum, \dots}};
 \node[box, below=4mm of terms, text width=24mm] (bm) {BM25 with the expanded query on Turkish fields (F5 prefix + Zeyrek root)};
-\node[box, left=of bm, text width=25mm] (res) {nDCG@10 of this query\\BM25 0.28, RM3 0.36,\\\textbf{DGQE 0.94}};
+\node[box, left=of bm, text width=25mm] (res) {nDCG@10 of this query\\BM25 0.22, RM3 0.18,\\\textbf{DGQE 0.61}};
 \node[box, left=of res, text width=19mm, draw=cGray, text=black!70] (llm) {no LLM, no training;\\10 judge pairs per query};
 \node[box, left=of llm, text width=24mm, dashed, text=black!70] (dis) {retriever disagreement $\delta$: not useful as a component, weak trend only};
 \draw[arr] (q) -- (den); \draw[arr] (den) -- (ce); \draw[arr] (ce) -- (terms);
@@ -1006,10 +1006,10 @@ Zeyrek-root field.}
 \toprule
 Query (English original) & RM3 & DGQE & Expansion terms\\
 \midrule
-\tr{Menstr\"uasyon a\u{g}r{\i}s{\i}n{\i} diyetle tedavi etme} (Treating menstrual pain with diet) & 0.36 & 0.94 & d\"ong\"u, premenstrual, adet\\
 \tr{krossa sebzeleri} (cruciferous vegetables) & 0.30 & 0.93 & lahana, kanser, crucifer, brokoli\\
 \tr{Ya\c{s}a ba\u{g}l{\i} mak\"uler dejenerasyonun diyetle \"onlenmesi} (Dietary prevention of AMD) & 0.00 & 0.87 & amd, makul, zeaksantin, lutein\\
 \tr{D\"u\c{s}\"uk tuzlu bir diyet kalbiniz i\c{c}in k\"ot\"u olabilir mi?} (Could a low-salt diet be bad for your heart?) & 0.18 & 0.85 & azal{\i}m, kardiyovask\"uler\\
+\tr{Garg{\i}lamak Ortak So\u{g}uk Alg{\i}nl{\i}\u{g}{\i}n{\i} \"Onleyebilir mi?} (Can gargling prevent the common cold?) & 0.18 & 0.61 & gargara, semptom, solunum\\
 \midrule
 \tr{Gerekli titreme ve diyet} (Essential tremor and diet) & 0.93 & 0.16 & vejetaryen, ya\u{g}, ovo, protein\\
 \tr{Organik yumurtalar \dots daha sa\u{g}l{\i}kl{\i} m{\i}d{\i}r?} (Are free-range eggs healthier \dots?) & 0.65 & 0.00 & g{\i}da, pestisit, tar{\i}m\\

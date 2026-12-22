@@ -69,12 +69,12 @@ Turkish information retrieval, morphological normalization}
   box/.style={draw=black!55, rounded corners=2pt, align=center, inner sep=2.5pt, minimum height=6mm},
   hl/.style={box, fill=cBlue!10, draw=cBlue!80!black},
   arr/.style={-{Stealth[length=1.6mm]}, black!70}]
-\node[box, text width=24mm] (q) {Turkish query\\\tr{Menstr\"uasyon a\u{g}r{\i}s{\i}n{\i} diyetle tedavi etme}};
+\node[box, text width=24mm] (q) {Turkish query\\\tr{Garg{\i}lamak Ortak So\u{g}uk Alg{\i}nl{\i}\u{g}{\i}n{\i} \"Onleyebilir mi?}};
 \node[box, right=of q, text width=20mm] (den) {dense retriever\\$\rightarrow$ top-10 passages\\(lines 1--2)};
 \node[hl, right=of den, text width=25mm] (ce) {small cross-encoder judges the 10 passages $\rightarrow$ soft weights (lines 3--4)};
-\node[hl, right=of ce, text width=25mm] (terms) {contrastive terms\\\tr{adet, d\"ong\"u, premenstrual, \dots}\\(lines 6--7)};
+\node[hl, right=of ce, text width=25mm] (terms) {contrastive terms\\\tr{gargara, semptom, solunum, \dots}\\(lines 6--7)};
 \node[box, below=of terms, text width=25mm] (bm) {BM25 with the expanded query on Turkish fields (lines 8--9)};
-\node[box, left=of bm, text width=25mm] (res) {nDCG@10 of this query\\BM25 0.28, RM3 0.36,\\\textbf{DGQE 0.94}};
+\node[box, left=of bm, text width=25mm] (res) {nDCG@10 of this query\\BM25 0.22, RM3 0.18,\\\textbf{DGQE 0.61}};
 \node[box, left=of res, text width=47.5mm, draw=cGray, text=black!70] (llm) {no training, no LLM, 10 judged passages per query;\\same settings for all languages and collections};
 \draw[arr] (q) -- (den); \draw[arr] (den) -- (ce); \draw[arr] (ce) -- (terms);
 \draw[arr] (terms) -- (bm); \draw[arr] (bm) -- (res);
@@ -85,7 +85,8 @@ Turkish information retrieval, morphological normalization}
 \includegraphics[width=\linewidth]{figures/ga_results.pdf}
 \end{minipage}
 \caption{Graphical abstract. Left: DGQE for one held-out query with its real
-expansion terms (``treating menstrual pain with diet''; line numbers refer to
+expansion terms (``can gargling prevent the common cold?''; the translation has no real word for gargling, and
+DGQE adds the correct one, \tr{gargara}; line numbers refer to
 Algorithm~\ref{alg:dgqe}; shaded: the judge and the term selection). Right:
 results on the 1,524 held-out Turkish queries; all differences to DGQE are
 significant (Holm-corrected $p<0.001$).}
