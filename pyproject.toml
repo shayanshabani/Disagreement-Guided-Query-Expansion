@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dgqe"
 version = "0.1.0"
-description = "Disagreement-Guided Query Expansion (CS533 term project)"
+description = "Dense-Guided Query Expansion (DGQE) for Turkish retrieval (CS533 term project)"
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.24",

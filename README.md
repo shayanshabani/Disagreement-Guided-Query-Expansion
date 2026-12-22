@@ -1,293 +1,229 @@
-# DGQE: Disagreement-Guided Query Expansion for Turkish Retrieval
+# DGQE: Dense-Guided Query Expansion for Turkish Retrieval
 
-Term project for CS533 Information Retrieval Systems (Bilkent University, Fall 2026).
+**CS533 Information Retrieval Systems, Bilkent University, Fall 2026, Group 1**
+Nima Bagherzadeh Sanktarash, Mohammad Hosein Pour, Ahmet Furkan Kızıl, Mohammadshayan Shabani
 
-DGQE expands a BM25 query using passages that a **dense retriever ranks high
-but BM25 misses** (the *disagreement pool*). A cross-encoder partitions these
-passages into credible evidence **P** and distractors **N**. Candidate terms are
-scored *contrastively* (P against N and the collection), and the expanded
-lexical run is fused with the dense run. A query-level disagreement score
-(1 − RBO between the two rankings) gates how strongly each query is expanded.
+DGQE is a query expansion method for BM25. It takes the top-10 passages of a dense
+retriever, lets a multilingual cross-encoder give each passage a soft weight, and adds to
+the query the terms that are frequent in the highly weighted passages but rare in the
+collection. It needs no additional training and no large language model (LLM), and it uses
+the same settings for Turkish and English and for two domains.
 
-The method, all experiments and results so far, and the open problems are described in
-[report/main.pdf](report/main.pdf) (source: [report/main.tex](report/main.tex),
-[report/references.bib](report/references.bib)).
+The final report is [`report/final_report.pdf`](report/final_report.pdf) (8 pages, ACM format;
+source [`report/final_report.tex`](report/final_report.tex)). A file-by-file description of the
+code is in [`CODE_STRUCTURE.md`](CODE_STRUCTURE.md).
 
-**Status.**
-- **Implemented:** the full DGQE pipeline, the baselines and ablations, the evaluation protocol, Turkish morphological normalisation (Zeyrek, Snowball and F5), and data preparation for RAGTurk and SciFact-TR.
-- **Not yet implemented:** a diffusion-LM candidate generator. An interface is provided; see [Extension points](#10-extension-points).
+> **About the name.** In the proposal, DGQE stood for *Disagreement*-Guided Query Expansion:
+> feedback came only from passages on which BM25 and the dense retriever disagree. Our
+> experiments showed that the judged dense top-10 works better, so the final method is
+> *Dense*-Guided and keeps the acronym. The disagreement variants are still in the code as
+> ablations (report, Sections 5.5 and 5.6).
 
 ---
 
-## 1. Installation
+## Contents
 
-Python 3.10–3.12 is required; PyTorch does not yet support newer versions.
+1. [Method](#1-method)
+2. [Main results](#2-main-results)
+3. [Installation](#3-installation)
+4. [Data](#4-data)
+5. [Running experiments](#5-running-experiments)
+6. [Reproducing the report](#6-reproducing-the-report)
+7. [GPU parts](#7-gpu-parts)
+8. [Repository layout](#8-repository-layout)
+9. [Evaluation protocol](#9-evaluation-protocol)
+
+---
+
+## 1. Method
+
+For a query *q* (Algorithm 1 in the report; code: [`src/dgqe/method/pipeline.py`](src/dgqe/method/pipeline.py)):
+
+1. **First rankings.** Dense retrieval (multilingual E5-base) gives *D*; BM25 over the lexical
+   fields gives *L*.
+2. **Feedback passages.** *C* = the top-*k* (*k* = 10) passages of *D*.
+3. **Soft weights.** A cross-encoder scores every (query, passage) pair, and a softmax with
+   temperature *T* = 3 over the raw logits turns the scores into passage weights *w_d*.
+4. **Term scores.** For each candidate term (in at least two passages; no query terms,
+   stopwords or numbers):
+   `S(t) = p_C^w(t) · log⁺(p_C^w(t) / p_coll(t))`, where `p_C^w(t) = Σ_d w_d · tf(t,d)/|d|`
+   and `p_coll` is the collection probability.
+5. **Term selection.** MMR (μ = 0.7) picks *n_T* = 20 terms and avoids near-duplicates
+   (co-occurrence and character-trigram similarity).
+6. **Search.** `q' = (1 − α) q + α E` with α = 0.5 (each part normalised to sum to one) is run
+   with BM25 on every lexical field over the full index; the field runs are fused with RRF.
+7. **Optional fusion.** *DGQE + dense* fuses the result with the dense ranking *D*.
+
+Turkish uses two lexical fields: the first five letters of each word (F5) and the Zeyrek
+dictionary root. English uses one Snowball field. Only the analyzer and the stopword list
+depend on the language.
+
+## 2. Main results
+
+nDCG@10 on the four test sets (DGQE with the mMiniLM cross-encoder; the full table with
+Recall@100 and significance marks is Table 4 of the report):
+
+| System | NFCorpus TR | NFCorpus EN | FiQA TR | FiQA EN |
+|---|---:|---:|---:|---:|
+| BM25 | 0.262 | 0.327 | 0.176 | 0.249 |
+| Dense (mE5-base) | 0.238 | 0.324 | 0.223 | 0.393 |
+| Hybrid (RRF) | 0.285 | 0.353 | 0.241 | 0.377 |
+| RM3 | 0.274 | 0.345 | 0.162 | 0.229 |
+| Dense PRF (no cross-encoder) | 0.287 | 0.361 | 0.206 | 0.312 |
+| query2doc / HyDE (Qwen2.5-7B) | 0.260 / 0.249 | 0.352 / 0.340 | 0.183 / 0.219 | 0.262 / 0.373 |
+| CSQE (Qwen2.5-7B) | 0.281 | 0.368 | 0.172 | 0.262 |
+| **DGQE** | **0.297** | 0.367 | 0.227 | 0.340 |
+| **DGQE + dense** | 0.280 | 0.361 | **0.257** | **0.410** |
+
+- On 1,524 held-out Turkish NFCorpus queries, DGQE is significantly better than RM3, dense PRF,
+  hybrid retrieval and all six LLM-based baselines (two-sided paired randomization tests,
+  Holm-corrected).
+- On English NFCorpus, the differences to the best LLM baselines that read retrieved
+  documents are not significant.
+- On FiQA, where the dense retriever is much stronger than BM25, DGQE is the best BM25
+  expansion that we tested, and DGQE + dense beats hybrid retrieval in both languages.
+- The cross-encoder scores only ten passages per query (about 4 ms on a GPU), while the four
+  document-reading LLM baselines need 1.8 s per query in Turkish for generation.
+
+## 3. Installation
+
+Python 3.10–3.12 (tested with 3.12).
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt      # includes matplotlib (figures) and pytest
 pip install -e .
+python -m pytest -q                  # 33 tests, a few seconds, no downloads
 ```
 
-On a CUDA machine, install the matching PyTorch build first, then run the
-commands above. For example:
+On a CUDA machine, install the matching PyTorch build first
+(e.g. `pip install torch --index-url https://download.pytorch.org/whl/cu121`). The device is
+chosen automatically: CUDA, then Apple MPS, then CPU. The report is built with
+[Tectonic](https://tectonic-typesetting.github.io): `cd report && tectonic final_report.tex`.
+
+## 4. Data
+
+Collections are stored under `data/<name>/` in BEIR format and are not part of the
+repository. The scripts download and convert them:
 
 ```bash
-pip install torch --index-url https://download.pytorch.org/whl/cu121
+python scripts/download_beir.py nfcorpus
+python scripts/split_queries.py data/nfcorpus --tune 500          # tune / held-out split
+python scripts/prepare_hf_beir.py selmanbaysan/nfcorpus-tr --name nfcorpus-tr
+cp data/nfcorpus/qrels/{tune,heldout}.tsv data/nfcorpus-tr/qrels/
+
+python scripts/download_beir.py fiqa
+python scripts/prepare_hf_beir.py selmanbaysan/fiqa-tr --name fiqa-tr
 ```
 
-The device is chosen automatically: CUDA if available, then Apple MPS, then CPU.
+| Collection | Domain | Documents | Test queries | Relevant / query |
+|---|---|---:|---:|---:|
+| NFCorpus / NFCorpus-TR | health | 3,633 | 1,524 (held-out) | 53.1 |
+| FiQA / FiQA-TR | finance | 57,638 | 648 (BEIR test) | 2.6 |
 
-To check the installation (23 tests, a few seconds, no downloads):
+The Turkish versions are machine translations with the same ids and judgments, so every
+Turkish result has an exact English counterpart. NFCorpus-TR titles were not translated,
+so titles are dropped in both languages. The NFCorpus evaluation set is built from the
+training split: queries that duplicate a dev or test query are removed, near-duplicates
+(same normalised text, or a Jaccard overlap of at least 0.8 of the relevant documents) are
+reduced to one query, and the remaining queries are split into 500 tuning and 1,524
+held-out queries (seed 13). SciFact, SciFact-TR and RAGTurk were used in an earlier phase
+(`scripts/prepare_hf_beir.py`, `scripts/prepare_ragturk.py`).
+
+## 5. Running experiments
+
+Every experiment is one YAML file in [`configs/`](configs):
 
 ```bash
-python -m pytest -q
+python scripts/run_experiment.py configs/nfcorpus_tr_heldout.yaml
+python scripts/run_experiment.py configs/nfcorpus_tr_heldout.yaml --only bm25 rm3 dgqe_soft
+python scripts/run_experiment.py configs/nfcorpus_tr_heldout.yaml --max-queries 50
 ```
 
----
+A config defines the dataset and split, the lexical fields, the dense model, the
+cross-encoder and the list of systems with their settings. The final DGQE system is:
 
-## 2. Data
-
-Datasets are stored under `data/<name>/` in BEIR format. They are not part of
-the repository; the scripts below download and convert them.
-
-```bash
-python scripts/download_beir.py scifact                                     # English SciFact
+```yaml
+- name: dgqe_soft
+  type: dgqe
+  pool: {source: dense_topk, max_size: 10}
+  evidence: {mode: soft, temperature: 3.0}
+  terms: {lam: 0.0}
+  selection: {n_terms: 20, mu: 0.7}
+  alpha: 0.5
+  output: lexical          # "hybrid" gives DGQE + dense
 ```
-
-```bash
-python scripts/prepare_hf_beir.py selmanbaysan/scifact-tr --name scifact-tr  # Turkish SciFact
-```
-
-```bash
-python scripts/prepare_ragturk.py                                           # RAGTurk (Wikipedia part)
-```
-
-| dataset | documents | queries | notes |
-|---|---|---|---|
-| SciFact | 5,183 | 300 test | English reference collection |
-| SciFact-TR | 5,183 | 300 test (train split used as dev) | Turkish translation of SciFact with identical qrels, which allows a parallel English/Turkish comparison. Titles are untranslated, so `use_title: false`. |
-| RAGTurk (Wikipedia) | 24,103 chunks from 2,790 articles | 1,674 dev / 3,905 test | qrels from `related_chunk_ids`; the dev/test split is grouped by article; FACTUAL / INTERPRETATION labels are kept in `queries.jsonl` |
-
-The RAGTurk web-news subset is distributed only as markdown and is not
-converted.
-
-Any other BEIR-format collection can be added by placing the following files
-under `data/<name>/`:
-
-```
-corpus.jsonl     {"_id": "...", "title": "...", "text": "..."}
-queries.jsonl    {"_id": "...", "text": "..."}
-qrels/test.tsv   query-id<TAB>corpus-id<TAB>score   (with a header line)
-qrels/dev.tsv    optional, used for tuning
-```
-
-Turkish BEIR-style collections on Hugging Face (e.g. fiqa-tr, nfcorpus-tr) can
-be fetched with `scripts/prepare_hf_beir.py`.
-
----
-
-## 3. Running experiments
-
-Every experiment is defined by a YAML file in `configs/`.
-
-```bash
-python scripts/run_experiment.py configs/scifact_tr_smoke.yaml     # 30 queries, small models
-```
-
-```bash
-python scripts/oracle_analysis.py configs/scifact_tr_smoke.yaml    # which retriever finds the relevant documents
-```
-
-Options for `run_experiment.py`:
-- `--only dgqe hybrid_rrf` runs a subset of systems.
-- `--max-queries N` limits the number of queries.
-- `--with-llm` also runs the HyDE and query2doc baselines, which require a generator model.
-
-| config | purpose |
-|---|---|
-| `scifact_smoke.yaml` | reference list of all systems (baselines, DGQE, ablations); English SciFact, 30 queries |
-| `scifact_tr_smoke.yaml`, `ragturk_smoke.yaml` | Turkish, 30 queries, plus the morphology comparison systems |
-| `scifact_full.yaml`, `scifact_tr_full.yaml`, `ragturk_full.yaml` | full test sets with `multilingual-e5-base` |
-| `scifact_notitle.yaml` | English SciFact without titles, matched to SciFact-TR (run with `--only bm25_surface bm25_prefix5 dense hybrid_rrf`) |
-| `scifact_tr_dev_fields.yaml` | SciFact-TR development split (train qrels): which lexical fields to fuse into L |
-| `scifact_tr_dev_dgqe.yaml`, `scifact_tr_dev_dgqe2.yaml` | SciFact-TR development split: DGQE judge, pool and weight settings |
-| `scifact_tr_tuned.yaml` | SciFact-TR test run with the settings chosen on the development split; Holm correction over planned comparisons (`holm_family`) |
-| `scifact_tr_judge_ablation.yaml` | SciFact-TR test: judge filtering with and without negative evidence |
-| `turkish_template.yaml` | starting point for a new Turkish collection |
-
-Other configs reuse the system list through `systems_from:` and add systems
-through `extra_systems:`.
 
 Outputs are written to `runs/<experiment>/`:
 
-| file | content |
+| File | Content |
 |---|---|
-| `results.md`, `results.json` | mean metrics per system; Robustness Index, win/tie/loss and Holm-corrected p-values against each reference system |
-| `per_query.json` | per-query metric values |
+| `results.md`, `results.json` | mean metrics per system, robustness index, win/tie/loss and Holm-corrected p-values against the reference systems |
+| `per_query.json` | per-query nDCG@10, Recall@k, MRR@10 and MAP for every system |
+| `diagnostics/<system>.jsonl` | per query: passage weights, expansion terms, pool sizes, cross-encoder pairs |
 | `runs/<system>.trec` | TREC run files (re-scored with `scripts/evaluate_runs.py`) |
-| `diagnostics/<system>.jsonl` | per query: disagreement, gate value, pool/P/N sizes, expansion terms, cross-encoder pairs |
-| `oracle_analysis.json` | output of the oracle analysis |
 
-`scripts/export_latex_table.py` converts `results.json` into LaTeX table rows.
+Embeddings, cross-encoder scores and Zeyrek analyses are cached in `cache/`, so a second run
+of a config is fast.
 
----
+## 6. Reproducing the report
 
-## 4. Repository structure
+| Report element | Configs / scripts |
+|---|---|
+| Table 4, NFCorpus (Turkish / English) | `nfcorpus_tr_heldout.yaml`, `nfcorpus_heldout_notitle.yaml` |
+| Table 4, bge cross-encoder, query2doc, HyDE | `nfcorpus_tr_gpu_heldout.yaml`, `nfcorpus_notitle_gpu_heldout.yaml` |
+| Table 4, Q2D/PRF, CoT/PRF, CSQE | `nfcorpus_tr_heldout_llmfb.yaml`, `nfcorpus_heldout_notitle_llmfb.yaml` (and `*_clean.yaml` for the clean-text check) |
+| Table 4, FiQA | `fiqa_{tr,en}_test.yaml`, `fiqa_{tr,en}_test_bge.yaml`, `fiqa_{tr,en}_test_llm.yaml`, `fiqa_{tr,en}_test_llmfb.yaml` |
+| Table 4, reranking rows | `scripts/rerank_study.py` (uses the saved runs and judge scores) |
+| Table 4 file | `PYTHONPATH=src python report/figures/make_results_table.py` |
+| Table 3, planned comparisons across runs | `scripts/compare_runs.py` |
+| Table 6, design choices | `nfcorpus_dev_expansion.yaml` (dev), `nfcorpus_test_expansion.yaml` (test), `nfcorpus_heldout_two_source.yaml` (held-out) |
+| Parameter study (Figure 5) | `nfcorpus_dev_expansion.yaml`, `nfcorpus_{tr,notitle}_gpu_tune.yaml` |
+| Morphology (Figure 7, Section 5.7) | `progress/step3_turkish_nfcorpus/tune_study.py` with `nfcorpus_tr_tune.yaml` (Figure 7); `nfcorpus_tr_heldout_surface.yaml`, `nfcorpus_tr_heldout_rootpos.yaml` (held-out) |
+| 14B check (Section 5.2) | `nfcorpus_tr_gpu14b_heldout.yaml` |
+| All figures | `python report/figures/make_final_figures.py` (Figure 2 also needs the TREC run files in `runs/*/runs/`, which a run of the two held-out configs writes) |
+
+Settings were selected on the English NFCorpus dev queries (plus the lexical fields on the
+Turkish tune queries and the bge temperature on the tune queries) and then frozen. Every
+test config was written, hashed and run once; the plans, hashes and results of each step are
+in [`progress/`](progress).
+
+## 7. GPU parts
+
+Some inputs were computed on a GPU (Google Colab and a server with an RTX PRO 6000):
+the bge-reranker scores, the reranking scores of the top-100, the FiQA embeddings and all
+LLM texts (Qwen2.5-7B-Instruct with vLLM; Qwen2.5-14B-Instruct-AWQ for the Turkish check).
+
+| Job | Export inputs | Run | Import outputs |
+|---|---|---|---|
+| bge scores, query2doc / HyDE texts | `scripts/export_colab_inputs.py` | `colab/dgqe_gpu.ipynb` (`colab/dgqe_gpu_tr_regen.ipynb` for 14B) | `scripts/import_colab_outputs.py colab/outputs` |
+| Reranking top-100 | `scripts/export_rerank_inputs.py` | `colab/send_to_friend/dgqe_rerank100.ipynb` | read by `scripts/rerank_study.py` |
+| FiQA embeddings, scores, texts | `scripts/export_fiqa_inputs.py` | `server/fiqa/run.sh` | `scripts/import_fiqa_outputs.py colab/outputs/fiqa` |
+| CSQE, Q2D/PRF, CoT/PRF texts | `scripts/export_llm_feedback_inputs.py` | `server/llm_fb/run.sh` | read from `colab/outputs/llm_fb/` |
+
+The returned outputs are stored in `colab/outputs/`, so all tables can be recomputed on a
+laptop without a GPU. Configs with `precomputed: true` read the stored cross-encoder scores
+and never load the large model.
+
+## 8. Repository layout
 
 ```
-configs/                 experiment definitions (dataset, models, systems)
-scripts/
-  download_beir.py       BEIR download (UKP server, Hugging Face fallback)
-  prepare_ragturk.py     RAGTurk -> BEIR format, article-grouped dev/test split
-  prepare_hf_beir.py     Hugging Face BEIR-style repository -> data/<name>
-  run_experiment.py      runs systems; writes runs, metrics and significance tests
-  oracle_analysis.py     lexical-only / dense-only / both / neither analysis
-  evaluate_runs.py       re-scores saved .trec runs
-  export_latex_table.py  results.json -> LaTeX table rows
-src/dgqe/
-  data/loaders.py        BEIR-format loader
-  text/
-    tokenize.py          Turkish-aware lowercasing (I->ı, İ->i), apostrophe-suffix handling
-    stopwords.py         English and Turkish stopword lists
-    normalizers.py       surface, prefix-n (F5), character n-grams, generic lemma hook
-    morphology.py        Zeyrek (stem / root) and Snowball normalisers with on-disk cache
-  retrieval/
-    bm25.py              sparse-matrix BM25 with weighted queries
-    dense.py             bi-encoder, exact search, embedding cache
-    fusion.py            RRF, CombSUM
-    rerank.py            cross-encoder scorer (counts scored pairs)
-  feedback/
-    term_stats.py        feedback language models, query interpolation
-    rm3.py               RM3
-    rocchio.py           Rocchio in embedding space
-  method/                the proposed method
-    disagreement.py      RBO, disagreement pools, gate
-    evidence.py          cross-encoder P / N / U partition
-    term_scoring.py      candidate filtering; proposal Eq. (1) and contrastive scorers
-    selection.py         MMR term selection
-    pipeline.py          DGQE end to end (Algorithm 1 in the report)
-  baselines/registry.py  all comparison systems, built from config entries
-  evaluation/
-    metrics.py           nDCG@k, MRR@k, Recall@k, P@k, MAP
-    robustness.py        Robustness Index, win/tie/loss
-    significance.py      paired randomization test, Holm correction
-  generation/
-    base.py              Generator protocol, prompts (EN/TR), keyword provider
-    hf_causal.py         autoregressive Hugging Face generator (HyDE, query2doc)
-    diffusion.py         diffusion-LM generator interface (not implemented)
-  context.py             SearchContext: shared indexes, models and per-query caches
-  experiment.py          config -> context -> systems -> evaluation -> output files
-  analysis.py            oracle analysis
-tests/                   unit and end-to-end tests with mock models
-report/                  project report (main.tex, compiled with `tectonic main.tex`) and its figures
+src/dgqe/        Python package: text analysis, retrieval, feedback, the method, baselines, evaluation
+configs/         one YAML file per experiment
+scripts/         data preparation, experiment runner, analyses, GPU export/import
+tests/           unit and end-to-end tests with toy data and fake models
+colab/, server/  GPU notebooks and server jobs, and their stored outputs (colab/outputs/)
+report/          final report (LaTeX, PDF), figures and the scripts that make them
+progress/        one README per project step: plan, config hashes, results
 ```
 
----
+See [`CODE_STRUCTURE.md`](CODE_STRUCTURE.md) for every file.
 
-## 5. Method
+## 9. Evaluation protocol
 
-For each query (`src/dgqe/method/pipeline.py`):
-
-1. **First stage.**
-   - BM25 runs on each fused lexical field (by default surface forms and Zeyrek stems), and RRF combines the field runs into the lexical ranking **L**.
-   - A multilingual bi-encoder produces the dense ranking **D**.
-   - The hybrid ranking is **H = RRF(L, D)**.
-2. **Gate.** The disagreement δ = 1 − RBO(L, D) sets the expansion strength g. Modes:
-   - `none`: always expand;
-   - `threshold`: expand only if δ ≥ τ;
-   - `adaptive`: g = min(1, δ/τ).
-
-   Setting `invert: true` reverses the direction.
-3. **Disagreement pool.** The pool contains documents in the dense top-*m* whose lexical rank is at least Δ positions lower, or that BM25 did not retrieve. It holds at most `max_size` documents.
-4. **Evidence partition.** The cross-encoder scores only the pool and assigns each document to **P**, **N** or unused. Two threshold modes are available:
-   - `absolute`: thresholds on the sigmoid probability;
-   - `anchor`: thresholds relative to the top hybrid document's score.
-
-   If P is empty, the query is not expanded.
-5. **Term scoring.**
-   - `proposal`: Eq. (1) of the proposal (IDF-weighted Rocchio).
-   - `contrastive` (default): `p_P log⁺(p_P/p_C) − λ p_N log⁺(p_N/p_C)`.
-6. **Selection.** MMR selects the expansion terms. Term similarity combines co-occurrence with character-trigram Jaccard.
-7. **Reformulation.** The expanded query `q' = (1 − αg)·q + αg·e` is run on each field's full index, and the field runs are fused into **L'**.
-8. **Bidirectional variant (optional).** The mirror pool (high lexical rank, low dense rank) updates the dense query vector by Rocchio, giving **D'**.
-9. **Output.** The final ranking is `RRF(L', D)`, `RRF(L', D')` or `L'` alone.
-
-## 6. Baselines and ablations
-
-| config `type` | system |
-|---|---|
-| `bm25` | BM25 on one field (surface, prefix5, Snowball, Zeyrek stem/root) |
-| `lexical_rrf` | RRF over lexical fields |
-| `rm3` | RM3 per field; `hybrid: true` fuses it with the dense run |
-| `dense` | multilingual-E5 bi-encoder |
-| `dense_rocchio` | dense pseudo-relevance feedback (Rocchio on the top-k) |
-| `hybrid_rrf` | RRF(lexical, dense): the main reference system |
-| `ce_rerank` | cross-encoder reranking of the hybrid top-100 |
-| `query2doc` | query repeated ×5 plus an LLM pseudo-document, searched with BM25 |
-| `hyde` | mean embedding of the query and an LLM pseudo-document |
-| `dgqe` with `pool.source: dense_topk`, `evidence.judge: none`, `terms.lam: 0` (named `dense_prf_bm25` in the configs) | dense-feedback expansion of BM25 without disagreement or negative evidence (CeQE-style) |
-
-Ablations:
-- `dgqe_lexical_only`: no dense fusion at the output.
-- `dgqe_eq1`: the proposal's Eq. (1) scorer instead of the contrastive scorer.
-- `dgqe_pool_dense_topk`: dense top-k pool instead of the disagreement pool.
-- `dgqe_anchor`: anchor-relative thresholds.
-- `dgqe_gated`: disagreement gate.
-- `dgqe_bidir`: bidirectional variant.
-
-All `DGQEConfig` parameters can be set per system in YAML.
-
-## 7. Evaluation
-
-- **Metrics:** nDCG@10, MRR@10, Recall@k and MAP.
-- **Robustness:** the Robustness Index and win/tie/loss counts against each reference system.
-- **Significance:** a paired randomization test with 10⁴ permutations and Holm correction across systems.
-- **Cost:** cross-encoder pairs per query and milliseconds per query on top of the shared first stage.
-
-## 8. Turkish morphology
-
-| field `kind` | normalisation | *kitaplarımızdan* / *gözlükçüler* |
-|---|---|---|
-| `surface` | lowercased word form | kitaplarımızdan / gözlükçüler |
-| `prefix` (n = 5) | F5 truncation (Can et al., 2008) | kitap / gözlü |
-| `snowball` | Snowball Turkish stemmer | kitap / gözlükçü |
-| `zeyrek`, `mode: stem` | Zeyrek analysis; inflection removed, derivation kept | kitap / gözlükçü |
-| `zeyrek`, `mode: root` | Zeyrek dictionary root | kitap / göz |
-
-- **Ambiguity.** Zeyrek analyses each word without context. Ambiguous analyses are resolved by rule: keep the word if it is itself a candidate, otherwise take the majority candidate, otherwise the shorter one.
-- **Cache.** Analyses are cached in `cache/morph_<name>.json`.
-- **Apostrophes.** For Turkish, the suffix after an apostrophe is removed (*İstanbul'da* → *istanbul*).
-- **Fused and comparison-only fields.** Fields marked `fuse: false` are indexed only for the morphology comparison. The lexical ranking used by all systems fuses the remaining fields.
-
-## 9. Computational cost
-
-Throughput measured on an Apple M1 Pro (MPS):
-
-| component | throughput |
-|---|---|
-| `multilingual-e5-base` embedding | 90 passages/s |
-| `multilingual-e5-large` embedding | 26 passages/s |
-| `mmarco-mMiniLMv2` cross-encoder | 141 pairs/s |
-| `bge-reranker-v2-m3` cross-encoder | 16 pairs/s |
-| first-stage retrieval | 15–30 ms/query |
-
-Peak memory is about 2 GB. Estimated time for a full run on that machine:
-
-| run | time on M1 Pro |
-|---|---|
-| SciFact or SciFact-TR, full test set | 6–7 min each (measured) |
-| RAGTurk test (3,905 queries), e5-base + mMiniLM | ≈ 1.3 h |
-| RAGTurk test with `bge-reranker-v2-m3` | ≈ 8 h; a CUDA GPU is recommended |
-| `--with-llm` (Qwen2.5-0.5B) | ≈ +2 h; 7B generators require a GPU |
-
-The cross-encoder reranking baseline dominates the cost. Setting `depth: 50`
-for `ce_rerank` halves it.
-
-## 10. Extension points
-
-- **Morphological analysers.** Wrap the analyser in `LemmaNormalizer` (`src/dgqe/text/normalizers.py`), or add a class to `src/dgqe/text/morphology.py` and register its `kind` in `build_analyzer`. All systems, including DGQE's per-field expansion, then use it as a lexical field.
-- **Diffusion LM.** Implement `generate()` in `src/dgqe/generation/diffusion.py`, which follows the `Generator` protocol. The generator can then be used in two ways:
-  - as the HyDE / query2doc generator;
-  - as a DGQE term proposer: `DGQE(ctx, cfg, candidate_provider=keyword_provider(gen, "tr"))`. Proposed terms enter the same contrastive scorer and must occur in P.
+- **Metrics:** nDCG@10 (main), Recall@100, MAP, MRR@10.
+- **Significance:** two-sided paired randomization test (10⁴ permutations, seed 13) with Holm
+  correction over the planned family or over the systems of a table column.
+- **Robustness:** robustness index and win/tie/loss counts against each reference system.
+- **Cost:** cross-encoder pairs per query and model inference time.

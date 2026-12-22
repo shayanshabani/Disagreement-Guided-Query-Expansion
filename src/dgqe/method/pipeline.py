@@ -1,6 +1,11 @@
-"""Disagreement-Guided Query Expansion (DGQE) - the proposed method.
+"""Dense-Guided Query Expansion (DGQE) - the proposed method.
 
-Per query (step numbers match Algorithm 1 in report/main.tex):
+The final configuration (Algorithm 1 of report/final_report.tex) uses pool.source =
+"dense_topk" (k = 10), no gate, evidence.mode = "soft" (softmax of the cross-encoder
+logits, T = 3), terms.lam = 0 and MMR with n_terms = 20, alpha = 0.5. The general
+pipeline below also supports the disagreement variants of the proposal (ablations).
+
+Per query (general pipeline; report/main.tex describes all variants):
 
  1. First stage: lexical ranking L (RRF over lexical fields), dense ranking D,
     hybrid H = RRF(L, D).

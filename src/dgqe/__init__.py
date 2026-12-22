@@ -1,4 +1,8 @@
-"""Disagreement-Guided Query Expansion (DGQE).
+"""Dense-Guided Query Expansion (DGQE).
+
+The method was proposed as Disagreement-Guided Query Expansion; the final version uses
+the judged dense top-k (configs: pool.source dense_topk, evidence.mode soft), so the name
+changed while the acronym stayed. The disagreement options remain for the ablations.
 
 Sub-packages
 ------------

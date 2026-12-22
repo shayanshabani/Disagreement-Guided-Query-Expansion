@@ -1,4 +1,4 @@
-"""Figures for the final report (report/main.tex), from the NFCorpus and FiQA runs of steps 1-8.
+"""Figures for the final report (report/final_report.tex; most are also used by report/main.tex), from the NFCorpus and FiQA runs of steps 1-8.
 
     python report/figures/make_final_figures.py
 

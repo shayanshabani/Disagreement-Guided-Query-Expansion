@@ -1,4 +1,4 @@
-"""Table 3 of report/final_report.tex: all systems on the four test sets.
+"""Table 4 of report/final_report.tex: all systems on the four test sets.
 
     PYTHONPATH=src python report/figures/make_results_table.py     # -> report/figures/results_table.tex
 
